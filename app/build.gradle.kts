@@ -8,8 +8,8 @@ plugins {
 }
 
 val appName = "Installer"
-val baseVersionCode = 8000
-val baseVersionName = "26.11.24"
+val baseVersionCode = 8100
+val baseVersionName = "26.12.01"
 
 fun getBuildDateTime(): String =
     LocalDateTime.now().format(DateTimeFormatter.ofPattern("MMddHHmm"))
