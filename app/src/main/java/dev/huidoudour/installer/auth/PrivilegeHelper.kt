@@ -31,6 +31,7 @@ object PrivilegeHelper {
     private const val KEY_USE_SHIZUKU = "use_shizuku"
     private const val KEY_USE_DHIZUKU = "use_dhizuku"
     private const val KEY_USE_SHIZUKU_TERMINAL = "use_shizuku_terminal"
+    private const val KEY_USE_SHIZUKU_NON_ADB = "use_shizuku_non_adb"
 
     // 旧版单一开关，仅用于迁移：新键缺失时以其取值作为默认值
     private const val KEY_LEGACY_USE_PRIVILEGED = "use_privileged_install"
@@ -413,6 +414,18 @@ object PrivilegeHelper {
 
     fun setTerminalShizukuEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_USE_SHIZUKU_TERMINAL, enabled).apply()
+    }
+
+    /**
+     * Shizuku 安装是否使用“非 ADB 后端”。
+     * 开启后安装会话由本应用自身 UID 创建，仅批准挂起会话时借用 Shizuku 权限，
+     * 以避免部分 ROM 针对 shell 来源安装弹出的确认框。
+     */
+    fun isShizukuNonAdbEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_USE_SHIZUKU_NON_ADB, false)
+
+    fun setShizukuNonAdbEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_USE_SHIZUKU_NON_ADB, enabled).apply()
     }
 
     /** 指定授权模式是否被全局开关启用 */

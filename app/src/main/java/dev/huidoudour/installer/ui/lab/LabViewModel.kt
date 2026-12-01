@@ -42,6 +42,10 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     private val _useShizukuTerminal = MutableStateFlow(LabPrefs.isTerminalShizukuEnabled(context))
     val useShizukuTerminal: StateFlow<Boolean> = _useShizukuTerminal.asStateFlow()
 
+    // 兼容性：是否使用“Shizuku 非 Shizuku”安装后端（绕过 ROM 的 shell 安装确认）
+    private val _useShizukuNonAdb = MutableStateFlow(LabPrefs.isShizukuNonAdbEnabled(context))
+    val useShizukuNonAdb: StateFlow<Boolean> = _useShizukuNonAdb.asStateFlow()
+
     private val _candidates = MutableStateFlow(LabPrefs.getCandidates(context))
     val candidates: StateFlow<List<SmartAuthorizerCandidate>> = _candidates.asStateFlow()
 
@@ -94,6 +98,12 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun setUseShizukuTerminal(enabled: Boolean) {
         _useShizukuTerminal.value = enabled
         LabPrefs.setTerminalShizukuEnabled(context, enabled)
+    }
+
+    /** 开启/关闭“Shizuku 非 Shizuku”安装后端 */
+    fun setUseShizukuNonAdb(enabled: Boolean) {
+        _useShizukuNonAdb.value = enabled
+        LabPrefs.setShizukuNonAdbEnabled(context, enabled)
     }
 
     fun setCheckSignature(enabled: Boolean) {

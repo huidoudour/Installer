@@ -69,6 +69,16 @@ object LabPrefs {
         PrivilegeHelper.setTerminalShizukuEnabled(context, enabled)
     }
 
+    // ==================== 兼容性 ====================
+
+    /** 是否使用“Shizuku 非 Shizuku”安装后端（app 自建会话 + shell 批准） */
+    fun isShizukuNonAdbEnabled(context: Context): Boolean =
+        PrivilegeHelper.isShizukuNonAdbEnabled(context)
+
+    fun setShizukuNonAdbEnabled(context: Context, enabled: Boolean) {
+        PrivilegeHelper.setShizukuNonAdbEnabled(context, enabled)
+    }
+
     // ==================== 签名校验 ====================
 
     /** 是否在安装前校验签名 */

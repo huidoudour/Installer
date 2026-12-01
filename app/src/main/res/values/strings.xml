@@ -29,7 +29,7 @@
     <string name="lab_use_shizuku_install_desc">When off, installs do not use Shizuku (for permission testing).</string>
     <string name="lab_use_dhizuku_install">Use Dhizuku for installs</string>
     <string name="lab_use_dhizuku_install_desc">When off, installs do not use Dhizuku (for permission testing).</string>
-    <string name="lab_terminal_section">Terminal</string>
+    <string name="lab_terminal_section">Terminal Privilege</string>
     <string name="lab_terminal_use_shizuku">Use Shizuku for terminal</string>
     <string name="lab_terminal_use_shizuku_desc">When off, the terminal runs with app-level (app UID) privileges instead.</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
@@ -692,6 +692,10 @@
     <!-- Lab / Smart authorizer / Signature verification -->
     <string name="lab">Lab</string>
     <string name="lab_tip">Experimental features. Use with caution.</string>
+    <string name="lab_compatibility_section">Authorization Execution</string>
+    <string name="lab_shizuku_non_adb">Shizuku non-Shizuku</string>
+    <string name="lab_shizuku_non_adb_desc">Bypass the confirmation dialog that newer Android versions show when installing through Shell.</string>
+    <string name="lab_shizuku_non_adb_confirm_message">When enabled, the installer is pinned to this app (%1$s) and sessions are created by the app itself. This may bypass shell-install restrictions on some custom ROMs, though a few ROMs may reject such sessions.</string>
     <string name="lab_authorizer_section">Smart Authorization</string>
     <string name="lab_authorizer_fallback_section">Authorizer Fallback</string>
     <string name="lab_try_multiple_authorizers">Try multiple authorizers on install</string>

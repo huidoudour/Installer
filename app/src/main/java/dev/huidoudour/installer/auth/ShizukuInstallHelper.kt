@@ -204,10 +204,12 @@ object ShizukuInstallHelper {
     // ==================== Binder-based PackageInstaller.Session 实现 ====================
 
     /**
-     * 通过 ShizukuBinderWrapper 包装 IPackageInstaller Binder，
-     * 使用 PackageInstaller.Session API 安装 APK。
+     * 使用 PackageInstaller.Session API 安装 APK，支持两种后端：
+     * - 常规：ShizukuBinderWrapper 包装 IPackageInstaller，整个会话以 shell UID 运行；
+     * - 非 ADB（实验性）：会话由应用自身 UID 创建，仅批准挂起会话时借用 Shizuku 权限。
      *
-     * 设计参考：InstallerX-Revived 的 ShizukuAppInstallerRepoImpl / IBinderAppInstallerRepoImpl
+     * 设计参考：InstallerX-Revived 的 ShizukuAppInstallerRepoImpl / IBinderAppInstallerRepoImpl，
+     * 以及 ShizukuNonAdbAppInstallerRepoImpl。
      */
     @Throws(Exception::class)
     private fun installViaPackageInstaller(
@@ -216,10 +218,12 @@ object ShizukuInstallHelper {
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
-        callback.onProgress("Using Shizuku Binder approach...")
-
-        // 1. 获取 IPackageInstaller（通过 ShizukuBinderWrapper）
-        val packageInstaller = getPackageInstaller(context)
+        // 非 ADB 后端：会话由本应用自建，只有批准挂起会话时才借用 Shizuku 权限
+        val useNonAdbBackend = PrivilegeHelper.isShizukuNonAdbEnabled(context)
+        callback.onProgress(
+            if (useNonAdbBackend) "Using app-owned non-ADB install session..."
+            else "Using Shizuku Binder approach..."
+        )
 
         // 2. 按包名分组：一个容器可能打包多个独立应用，
         // 同一个安装会话只能承载同一个包的 base + splits
@@ -228,18 +232,168 @@ object ShizukuInstallHelper {
             callback.onProgress("Container contains ${groups.size} packages, installing one by one...")
         }
 
+        // 常规后端需要 shell 权限的 PackageInstaller；非 ADB 后端使用应用自身的实例
+        val packageInstaller = if (useNonAdbBackend) null else getPackageInstaller(context)
+
         // 3. 逐包安装
         var groupIndex = 0
         for ((packageName, apks) in groups) {
             groupIndex++
             try {
-                installPackageGroup(
-                    context, packageInstaller, apks, groupIndex, groups.size, allowDowngrade, callback
-                )
+                if (useNonAdbBackend) {
+                    installPackageGroupNonAdb(
+                        context, apks, groupIndex, groups.size, allowDowngrade, callback
+                    )
+                } else {
+                    installPackageGroup(
+                        context, requireNotNull(packageInstaller), apks,
+                        groupIndex, groups.size, allowDowngrade, callback
+                    )
+                }
             } catch (e: Exception) {
                 throw Exception("[$groupIndex/${groups.size}] $packageName: ${e.message}", e)
             }
         }
+    }
+
+    /**
+     * 非 ADB 后端：安装会话由本应用自身 UID 创建与写入，仅在系统挂起会话时
+     * 借 Shizuku 的 shell 权限代为批准。
+     *
+     * shell 创建的会话会被 PackageInstallerService 打上 INSTALL_FROM_ADB，
+     * 部分 ROM 因此弹出 shell 安装确认框；应用自建会话不带该标记，
+     * 可在不弹窗的前提下完成安装。
+     *
+     * 设计参考：InstallerX-Revived 的 ShizukuNonAdbAppInstallerRepoImpl（safe mode）。
+     */
+    @Throws(Exception::class)
+    private fun installPackageGroupNonAdb(
+        context: Context,
+        apkFiles: List<File>,
+        groupIndex: Int,
+        groupCount: Int,
+        allowDowngrade: Boolean,
+        callback: InstallCallback
+    ) {
+        val label = if (groupCount > 1) "($groupIndex/$groupCount) " else ""
+
+        val hasBaseApk = PackageInfoHelper.containsBaseApk(context, apkFiles)
+        val params = if (hasBaseApk) {
+            PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        } else {
+            PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_INHERIT_EXISTING)
+        }
+        callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
+
+        // 设置安装标志
+        var flags = 0
+        // INSTALL_REPLACE_EXISTING = 0x00000002
+        flags = flags or 0x00000002
+        if (isAllowTestPackages(context)) {
+            // INSTALL_ALLOW_TEST = 0x00000004
+            flags = flags or 0x00000004
+        }
+        if (allowDowngrade) {
+            // INSTALL_ALLOW_DOWNGRADE = 0x00000080
+            flags = flags or 0x00000080
+        }
+        // 自建会话不能携带 ADB 来源标记与“授权全部运行时权限”（后者需要 shell 能力），
+        // 否则系统会重新按 ADB/shell 来源处理会话。
+        // INSTALL_FROM_ADB = 0x00000020
+        flags = flags and 0x00000020.inv()
+        // INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS = 0x00000100
+        flags = flags and 0x00000100.inv()
+        val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
+        installFlagsField.isAccessible = true
+        installFlagsField.setInt(params, flags)
+
+        // 安装者包名无需设置：PackageInstaller 会自动使用应用自身包名。
+        // 请求者 UID 同理只能声明自身 UID，其他应用的 UID 需要
+        // PACKAGE_VERIFICATION_AGENT，系统会直接拒绝整个会话。
+        applyRequesterUid(context, params, callback, restrictToSelf = true)
+
+        // 设置 APK 大小
+        val totalSize = apkFiles.sumOf { it.length() }
+        params.setSize(totalSize)
+
+        // Android 14+ 可为指定 UID 关闭安装校验（必须在下发 createSession 之前）。
+        // 这是自建会话跳过 Play 保护 / 厂商校验弹窗的关键，调用需要 shell 权限。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                getPrivilegedPackageInstaller()
+                    .disableVerificationForUid(android.os.Process.myUid())
+            }.onFailure {
+                callback.onProgress("${label}Verification bypass unavailable: ${it.message}")
+            }
+        }
+
+        callback.onProgress("${label}Creating app-owned install session...")
+        val packageInstaller = context.packageManager.packageInstaller
+        val sessionId = packageInstaller.createSession(params)
+        callback.onProgress("${label}Session ID: $sessionId")
+
+        // 关键差异：不包装 session Binder，open/write/commit 全部保持在应用自身 UID 下
+        val session = packageInstaller.openSession(sessionId)
+        try {
+            for ((index, apkFile) in apkFiles.withIndex()) {
+                val name = apkFile.name
+                callback.onProgress("${label}[${index + 1}/${apkFiles.size}] Writing $name...")
+                session.openWrite(name, 0, apkFile.length()).use { outputStream ->
+                    FileInputStream(apkFile).use { input ->
+                        input.copyTo(outputStream)
+                    }
+                    session.fsync(outputStream)
+                }
+            }
+
+            callback.onProgress("${label}Submitting install...")
+            val receiver = LocalIntentReceiver()
+            session.commit(receiver.getIntentSender())
+
+            var resultIntent = receiver.getResult()
+            var status = resultIntent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_FAILURE
+            )
+
+            // 系统把会话挂起等待“用户确认”时，用 shell 权限替用户批准，保持静默安装
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                callback.onProgress("${label}Approving pending session via Shizuku...")
+                val privilegedInstaller = getPrivilegedPackageInstaller()
+                try {
+                    privilegedInstaller.setPermissionsResult(sessionId, true)
+                } catch (approveError: Exception) {
+                    runCatching { privilegedInstaller.abandonSession(sessionId) }
+                    throw approveError
+                }
+                resultIntent = receiver.getResult()
+                status = resultIntent.getIntExtra(
+                    PackageInstaller.EXTRA_STATUS,
+                    PackageInstaller.STATUS_FAILURE
+                )
+            }
+
+            if (status != PackageInstaller.STATUS_SUCCESS) {
+                val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                throw Exception(context.getString(R.string.install_failed_status, status, msg))
+            }
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+
+    /**
+     * 通过 Shizuku 的 shell 权限获取 IPackageInstaller。
+     * 仅用于批准挂起会话 / 关闭安装校验两类特权操作，
+     * 会话的创建与写入仍保持在应用自身 UID 下。
+     */
+    @Throws(Exception::class)
+    private fun getPrivilegedPackageInstaller(): IPackageInstaller {
+        val packageBinder = ServiceManager.getService("package")
+        val packageManager = IPackageManager.Stub.asInterface(ShizukuBinderWrapper(packageBinder))
+        return IPackageInstaller.Stub.asInterface(
+            ShizukuBinderWrapper(packageManager.packageInstaller.asBinder())
+        )
     }
 
     /**
@@ -390,7 +544,8 @@ object ShizukuInstallHelper {
     private fun applyRequesterUid(
         context: Context,
         params: PackageInstaller.SessionParams,
-        callback: InstallCallback
+        callback: InstallCallback,
+        restrictToSelf: Boolean = false
     ) {
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         val enableCustomRequester = prefs.getBoolean("enable_custom_requester_package", false)
@@ -405,6 +560,12 @@ object ShizukuInstallHelper {
             val uid = context.packageManager.getPackageUid(requesterPackage, 0)
             if (uid < 0) {
                 callback.onProgress("Requester: $requesterPackage UID not found (not installed?)")
+                return
+            }
+
+            // 自建会话只能声明自身 UID，其他应用的 UID 会被系统拒绝
+            if (restrictToSelf && uid != android.os.Process.myUid()) {
+                callback.onProgress("Requester: '$requesterPackage' skipped (app-owned session only accepts own UID)")
                 return
             }
 

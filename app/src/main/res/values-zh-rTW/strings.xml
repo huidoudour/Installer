@@ -29,7 +29,7 @@
     <string name="lab_use_shizuku_install_desc">關閉後安裝不使用 Shizuku（用於權限測試）。</string>
     <string name="lab_use_dhizuku_install">使用 Dhizuku 安裝</string>
     <string name="lab_use_dhizuku_install_desc">關閉後安裝不使用 Dhizuku（用於權限測試）。</string>
-    <string name="lab_terminal_section">終端</string>
+    <string name="lab_terminal_section">終端權級</string>
     <string name="lab_terminal_use_shizuku">終端使用 Shizuku</string>
     <string name="lab_terminal_use_shizuku_desc">關閉後終端改用應用程式層級權限（app UID）執行。</string>
     <string name="copied_to_clipboard">已複製到剪貼簿</string>
@@ -692,6 +692,10 @@
     <!-- Lab / Smart authorizer / Signature verification -->
     <string name="lab">實驗室</string>
     <string name="lab_tip">實驗性功能，請謹慎使用。</string>
+    <string name="lab_compatibility_section">授權執行</string>
+    <string name="lab_shizuku_non_adb">Shizuku 非 Shizuku</string>
+    <string name="lab_shizuku_non_adb_desc">繞過高版本 Android 在 Shell 執行安裝時的確認彈窗</string>
+    <string name="lab_shizuku_non_adb_confirm_message">開啟後，安裝者將固定為本應用程式（%1$s），安裝工作階段由應用程式自身建立並借助 Shizuku 批准。此方式可能繞過部分自訂 ROM 對 shell 安裝的攔截，但少數 ROM 可能會拒絕此類工作階段。</string>
     <string name="lab_authorizer_section">智慧授權</string>
     <string name="lab_authorizer_fallback_section">授權回退</string>
     <string name="lab_try_multiple_authorizers">安裝時嘗試多個授權方式</string>

@@ -216,8 +216,12 @@ fun ExperimentalScreen(
 ) {
     val context = LocalContext.current
     val useShizukuTerminal by viewModel.useShizukuTerminal.collectAsState()
+    val useShizukuNonAdb by viewModel.useShizukuNonAdb.collectAsState()
     val checkSignature by viewModel.checkSignature.collectAsState()
     val showSignatureDetails by viewModel.showSignatureDetails.collectAsState()
+
+    // 开启“Shizuku 非 Shizuku”前先弹确认：该后端会改变安装者身份
+    var showNonAdbConfirm by remember { mutableStateOf(false) }
 
     // 用局部 val 承接，便于智能转换为非空
     val updateInfo = settingsViewModel.updateInfo.collectAsState().value
@@ -269,6 +273,26 @@ fun ExperimentalScreen(
                 subtitle = stringResource(R.string.lab_terminal_use_shizuku_desc),
                 checked = useShizukuTerminal,
                 onCheckedChange = { viewModel.setUseShizukuTerminal(it) },
+                shape = segmentedShape(0, 1),
+                isLast = true
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 分区：兼容性
+        SectionContainer(title = stringResource(R.string.lab_compatibility_section)) {
+            SettingsSwitchItem(
+                title = stringResource(R.string.lab_shizuku_non_adb),
+                subtitle = stringResource(R.string.lab_shizuku_non_adb_desc),
+                checked = useShizukuNonAdb,
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        showNonAdbConfirm = true
+                    } else {
+                        viewModel.setUseShizukuNonAdb(false)
+                    }
+                },
                 shape = segmentedShape(0, 1),
                 isLast = true
             )
@@ -393,6 +417,33 @@ fun ExperimentalScreen(
                 }
             }
         }
+    }
+
+    // “Shizuku 非 Shizuku”后端开启确认
+    if (showNonAdbConfirm) {
+        AlertDialog(
+            onDismissRequest = { showNonAdbConfirm = false },
+            title = { Text(stringResource(R.string.lab_shizuku_non_adb)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.lab_shizuku_non_adb_confirm_message,
+                        context.packageName
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNonAdbConfirm = false
+                    viewModel.setUseShizukuNonAdb(true)
+                }) { Text(stringResource(R.string.confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNonAdbConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     // GitHub PAT 对话框：填写后检测走认证 API，留空则回退网页跳转检测
