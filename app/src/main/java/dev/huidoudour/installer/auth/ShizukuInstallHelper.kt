@@ -206,7 +206,8 @@ object ShizukuInstallHelper {
     /**
      * 使用 PackageInstaller.Session API 安装 APK，支持两种后端：
      * - 常规：ShizukuBinderWrapper 包装 IPackageInstaller，整个会话以 shell UID 运行；
-     * - 非 ADB（实验性）：会话由应用自身 UID 创建，仅批准挂起会话时借用 Shizuku 权限。
+     * - 非 ADB（实验性）：仅用于首次安装，会话由应用自身 UID 创建，
+     *   仅批准挂起会话时借用 Shizuku 权限；覆盖安装继续走常规后端。
      *
      * 设计参考：InstallerX-Revived 的 ShizukuAppInstallerRepoImpl / IBinderAppInstallerRepoImpl，
      * 以及 ShizukuNonAdbAppInstallerRepoImpl。
@@ -218,12 +219,10 @@ object ShizukuInstallHelper {
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
-        // 非 ADB 后端：会话由本应用自建，只有批准挂起会话时才借用 Shizuku 权限
-        val useNonAdbBackend = PrivilegeHelper.isShizukuNonAdbEnabled(context)
-        callback.onProgress(
-            if (useNonAdbBackend) "Using app-owned non-ADB install session..."
-            else "Using Shizuku Binder approach..."
-        )
+        // 非 ADB 后端只用于首次安装：会话由本应用自建（安装者固定为本应用、
+        // 请求者只能是自身 UID），覆盖安装继续走 shell 会话，
+        // 避免吞掉用户自定义的请求者/执行者参数。
+        val nonAdbEnabled = PrivilegeHelper.isShizukuNonAdbEnabled(context)
 
         // 2. 按包名分组：一个容器可能打包多个独立应用，
         // 同一个安装会话只能承载同一个包的 base + splits
@@ -232,13 +231,21 @@ object ShizukuInstallHelper {
             callback.onProgress("Container contains ${groups.size} packages, installing one by one...")
         }
 
-        // 常规后端需要 shell 权限的 PackageInstaller；非 ADB 后端使用应用自身的实例
-        val packageInstaller = if (useNonAdbBackend) null else getPackageInstaller(context)
+        // 常规后端需要 shell 权限的 PackageInstaller；全部为首次安装时无需创建
+        val regularInstaller by lazy { getPackageInstaller(context) }
 
         // 3. 逐包安装
         var groupIndex = 0
         for ((packageName, apks) in groups) {
             groupIndex++
+            // 仅首次安装走非 ADB 后端；已安装（含系统预装）的覆盖安装
+            // 保留用户自定义的请求者/执行者参数，继续使用 shell 会话
+            val useNonAdbBackend = nonAdbEnabled &&
+                !PackageInfoHelper.isAppInstalled(context, packageName)
+            callback.onProgress(
+                if (useNonAdbBackend) "Using app-owned non-ADB install session (first install)..."
+                else "Using Shizuku Binder approach..."
+            )
             try {
                 if (useNonAdbBackend) {
                     installPackageGroupNonAdb(
@@ -246,7 +253,7 @@ object ShizukuInstallHelper {
                     )
                 } else {
                     installPackageGroup(
-                        context, requireNotNull(packageInstaller), apks,
+                        context, regularInstaller, apks,
                         groupIndex, groups.size, allowDowngrade, callback
                     )
                 }
