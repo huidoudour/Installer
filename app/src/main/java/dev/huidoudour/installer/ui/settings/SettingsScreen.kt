@@ -635,6 +635,7 @@ fun SettingsSwitchItem(
     onCheckedChange: (Boolean) -> Unit,
     shape: Shape = SmallShape,
     isLast: Boolean = true,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -654,11 +655,14 @@ fun SettingsSwitchItem(
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             // 最小高度 56dp 保持不变；标题 + 副标题换行或长文案时按内容增高，避免二级文本被裁切。
-            .heightIn(min = 56.dp),
+            .heightIn(min = 56.dp)
+            // 禁用态整体压暗，与 SettingListItem 的禁用表现保持一致。
+            .alpha(if (enabled) 1f else DISABLED_ALPHA),
         shape = shape,
         color = backgroundColor,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         onClick = { onCheckedChange(!checked) },
+        enabled = enabled,
         interactionSource = interactionSource
     ) {
         Row(
@@ -685,7 +689,7 @@ fun SettingsSwitchItem(
 
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange
+                onCheckedChange = if (enabled) onCheckedChange else null
             )
         }
     }

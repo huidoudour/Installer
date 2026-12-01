@@ -695,7 +695,6 @@
     <string name="lab_compatibility_section">Выполнение авторизации</string>
     <string name="lab_shizuku_non_adb">Shizuku non-Shizuku</string>
     <string name="lab_shizuku_non_adb_desc">Обход диалога подтверждения, который новые версии Android показывают при установке через Shell.</string>
-    <string name="lab_shizuku_non_adb_confirm_message">После включения установщиком всегда будет это приложение (%1$s), а сеансы будет создавать само приложение. Это может обойти ограничения shell-установки на некоторых кастомных ROM, но отдельные ROM могут отклонить такие сеансы.</string>
     <string name="lab_authorizer_section">Умная авторизация</string>
     <string name="lab_authorizer_fallback_section">Резервные авторизаторы</string>
     <string name="lab_try_multiple_authorizers">Пробовать несколько авторизаторов при установке</string>

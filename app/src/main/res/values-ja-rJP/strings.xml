@@ -695,7 +695,6 @@
     <string name="lab_compatibility_section">認可実行</string>
     <string name="lab_shizuku_non_adb">Shizuku 非 Shizuku</string>
     <string name="lab_shizuku_non_adb_desc">新しい Android で Shell 経由のインストール時に表示される確認ダイアログを回避します。</string>
-    <string name="lab_shizuku_non_adb_confirm_message">有効にすると、インストーラはこのアプリ（%1$s）に固定され、セッションはアプリ自身が作成します。一部のカスタム ROM による shell インストール制限を回避できる場合がありますが、ROM によってはこのようなセッションを拒否することがあります。</string>
     <string name="lab_authorizer_section">スマート認証</string>
     <string name="lab_authorizer_fallback_section">認証方法のフォールバック</string>
     <string name="lab_try_multiple_authorizers">インストール時に複数の認証方法を試す</string>

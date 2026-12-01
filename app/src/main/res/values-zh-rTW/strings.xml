@@ -695,7 +695,6 @@
     <string name="lab_compatibility_section">授權執行</string>
     <string name="lab_shizuku_non_adb">Shizuku 非 Shizuku</string>
     <string name="lab_shizuku_non_adb_desc">繞過高版本 Android 在 Shell 執行安裝時的確認彈窗</string>
-    <string name="lab_shizuku_non_adb_confirm_message">開啟後，安裝者將固定為本應用程式（%1$s），安裝工作階段由應用程式自身建立並借助 Shizuku 批准。此方式可能繞過部分自訂 ROM 對 shell 安裝的攔截，但少數 ROM 可能會拒絕此類工作階段。</string>
     <string name="lab_authorizer_section">智慧授權</string>
     <string name="lab_authorizer_fallback_section">授權回退</string>
     <string name="lab_try_multiple_authorizers">安裝時嘗試多個授權方式</string>

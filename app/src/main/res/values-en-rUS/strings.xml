@@ -695,7 +695,6 @@
     <string name="lab_compatibility_section">Authorization Execution</string>
     <string name="lab_shizuku_non_adb">Shizuku non-Shizuku</string>
     <string name="lab_shizuku_non_adb_desc">Bypass the confirmation dialog that newer Android versions show when installing through Shell.</string>
-    <string name="lab_shizuku_non_adb_confirm_message">When enabled, the installer is pinned to this app (%1$s) and sessions are created by the app itself. This may bypass shell-install restrictions on some custom ROMs, though a few ROMs may reject such sessions.</string>
     <string name="lab_authorizer_section">Smart Authorization</string>
     <string name="lab_authorizer_fallback_section">Authorizer Fallback</string>
     <string name="lab_try_multiple_authorizers">Try multiple authorizers on install</string>

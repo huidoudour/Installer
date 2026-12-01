@@ -80,6 +80,8 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun setAuthorizerByInstallState(enabled: Boolean) {
         _authorizerByInstallState.value = enabled
         LabPrefs.setAuthorizerByInstallStateEnabled(context, enabled)
+        // 与“Shizuku 非 Shizuku”互斥：开启本项时强制关闭非 ADB 后端
+        if (enabled) setUseShizukuNonAdb(false)
     }
 
     /** 开启/关闭 Shizuku 特权安装开关（关闭后安装不使用 Shizuku） */
@@ -104,6 +106,8 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun setUseShizukuNonAdb(enabled: Boolean) {
         _useShizukuNonAdb.value = enabled
         LabPrefs.setShizukuNonAdbEnabled(context, enabled)
+        // 与“按安装状态选择授权方式”互斥：开启本项时强制关闭安装状态分派
+        if (enabled) setAuthorizerByInstallState(false)
     }
 
     fun setCheckSignature(enabled: Boolean) {
