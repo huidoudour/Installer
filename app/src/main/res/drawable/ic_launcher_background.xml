@@ -5,9 +5,30 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 纯白背景：自适应图标背景层必须铺满 108dp，
-         否则圆形/异形遮罩下四角会透出透明，图标边缘出现缺口 -->
+    <!-- 背景阴影层 -->
+    <path
+        android:fillColor="#2A5F2A"
+        android:fillAlpha="0.15"
+        android:pathData="M8,0
+                          h92
+                          a8,8 0 0 1 8,8
+                          v92
+                          a8,8 0 0 1 -8,8
+                          h-92
+                          a8,8 0 0 1 -8,-8
+                          v-92
+                          a8,8 0 0 1 8,-8z"/>
+
+    <!-- 主背景 #D8F5C5 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M0,0H108V108H0Z"/>
+        android:pathData="M8,0
+                          h92
+                          a8,8 0 0 1 8,8
+                          v92
+                          a8,8 0 0 1 -8,8
+                          h-92
+                          a8,8 0 0 1 -8,-8
+                          v-92
+                          a8,8 0 0 1 8,-8z"/>
 </vector>

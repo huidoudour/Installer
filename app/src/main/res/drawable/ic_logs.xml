@@ -17,13 +17,13 @@
         android:strokeWidth="1.3"
         android:strokeLineCap="round"
         android:fillColor="@android:color/transparent"
-        android:pathData="M7,8.6L16.8,8.6M7,11.1L16.8,11.1M7,13.6L16.8,13.6" />
+        android:pathData="M7,8.5L16.8,8.5M7,10.9L16.8,10.9M7,13.3L16.8,13.3" />
     <!-- LOG 字母 -->
     <path
         android:strokeColor="@android:color/black"
-        android:strokeWidth="1"
+        android:strokeWidth="0.95"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="@android:color/transparent"
-        android:pathData="M6.6,15.95L6.6,19.85L8.6,19.85M11.9,15.95A1.35,1.95 0 1,1 11.9,19.85A1.35,1.95 0 1,1 11.9,15.95ZM17.33,16.65A1.35,1.95 0 1,0 17.33,19.15L17.33,18.05L16.15,18.05" />
+        android:pathData="M6.82,15.65L6.82,19.55L8.27,19.55M10.27,17.6A1.25,1.95 0 1,1 12.77,17.6A1.25,1.95 0 1,1 10.27,17.6ZM16.92,16.25A1.25,1.95 0 1,0 16.97,18.85L16.97,17.7L15.89,17.7" />
 </vector>
