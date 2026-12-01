@@ -140,7 +140,7 @@ fun ShellScreen(
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ) {
@@ -151,6 +151,8 @@ fun ShellScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(4.dp)
+                            // 同心内圆角 = 外圆角 16dp - 内边距 4dp，避免黑底直角顶进外层圆角
+                            .clip(RoundedCornerShape(12.dp))
                     )
                 }
             }
@@ -185,7 +187,7 @@ fun FunctionKeysRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
