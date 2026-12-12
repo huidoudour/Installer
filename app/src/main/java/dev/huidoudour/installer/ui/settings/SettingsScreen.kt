@@ -84,6 +84,7 @@ import dev.huidoudour.installer.ui.theme.SegmentedGap
 import dev.huidoudour.installer.ui.theme.SmallShape
 import dev.huidoudour.installer.ui.theme.segmentedShape
 import dev.huidoudour.installer.ui.theme.singleShape
+import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -291,21 +292,21 @@ private fun AppSettingsCard(
 
         val items = listOf(
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_palette),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_palette),
                 title = stringResource(R.string.theme_settings),
                 subtitle = null,
                 colorPreview = null,
                 onClick = onThemeClick
             ),
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_language),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_language),
                 title = stringResource(R.string.language_settings),
                 subtitle = null,
                 colorPreview = null,
                 onClick = onLanguageClick
             ),
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_notifications),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_notifications),
                 title = stringResource(R.string.notification_settings),
                 subtitle = null,
                 colorPreview = null,
@@ -367,14 +368,14 @@ private fun ConfigurationOptionsCard(
 
         val items = listOf(
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_package),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_package),
                 title = stringResource(R.string.current_installer_package),
                 subtitle = getCurrentInstallerPackage(context),
                 colorPreview = null,
                 onClick = onInstallerPackageClick
             ),
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_lock),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_lock),
                 title = stringResource(R.string.install_privilege_settings),
                 subtitle = if (modeEnabled) "$modeName: $statusText"
                 else "$modeName: ${stringResource(R.string.disabled)}",
@@ -382,14 +383,14 @@ private fun ConfigurationOptionsCard(
                 onClick = onInstallSettingsClick
             ),
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_settings),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_settings),
                 title = stringResource(R.string.advanced_settings),
                 subtitle = stringResource(R.string.advanced_settings_summary),
                 colorPreview = null,
                 onClick = onAdvancedClick
             ),
             SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_science),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_science),
                 title = stringResource(R.string.experimental_features),
                 subtitle = stringResource(R.string.lab_tip),
                 colorPreview = null,
@@ -462,7 +463,7 @@ private fun AboutAppCard(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_github),
+                    imageVector = ImageVector.vectorResource(IconRes.drawable.ic_github),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
@@ -481,7 +482,7 @@ private fun AboutAppCard(
         // 开源许可入口：与下方版本信息行保持同一底色、边框与圆角
         SettingListItem(
             item = SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_license),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_license),
                 title = stringResource(R.string.licenses_title),
                 subtitle = null,
                 colorPreview = null,
@@ -497,7 +498,7 @@ private fun AboutAppCard(
         // Version info - with Easter egg
         SettingListItem(
             item = SettingItemData(
-                icon = ImageVector.vectorResource(R.drawable.ic_version),
+                icon = ImageVector.vectorResource(IconRes.drawable.ic_version),
                 title = stringResource(R.string.app_version),
                 subtitle = versionDisplayText,
                 colorPreview = null,
@@ -775,7 +776,7 @@ fun AppIcon(
         )
     } else {
         Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_warning),
+            imageVector = ImageVector.vectorResource(IconRes.drawable.ic_warning),
             contentDescription = null,
             modifier = Modifier.size(size.dp),
             tint = tint

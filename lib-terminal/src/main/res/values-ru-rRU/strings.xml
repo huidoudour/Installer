@@ -33,4 +33,5 @@
     <string name="close">Закрыть</string>
     <string name="ok">OK</string>
     <string name="cancel">Отмена</string>
+    <string name="terminal_module_description">Модуль терминала</string>
 </resources>

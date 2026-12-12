@@ -48,6 +48,7 @@ kotlin {
 
 dependencies {
     implementation(platform(libs.compose.bom))
+    implementation(project(":lib-icons"))
     implementation(libs.compose.material.icons.extended)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.viewmodel.ktx)

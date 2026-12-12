@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
+import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.auth.Authorizer
 import dev.huidoudour.installer.auth.InstallDispatcher
@@ -1930,7 +1931,7 @@ private fun InstallPrivilegeDialog(
                                     } else {
                                         rememberDrawablePainter(drawable = ContextCompat.getDrawable(
                                             context,
-                                            R.drawable.ic_warning
+                                            IconRes.drawable.ic_warning
                                         ))
                                     },
                                     contentDescription = stringResource(R.string.shizuku),
@@ -1984,7 +1985,7 @@ private fun InstallPrivilegeDialog(
                                     } else {
                                         rememberDrawablePainter(drawable = ContextCompat.getDrawable(
                                             context,
-                                            R.drawable.ic_warning
+                                            IconRes.drawable.ic_warning
                                         ))
                                     },
                                     contentDescription = stringResource(R.string.dhizuku),

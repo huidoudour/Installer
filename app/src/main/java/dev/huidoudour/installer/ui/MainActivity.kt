@@ -44,6 +44,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.ui.changelog.ChangelogScreen
 import dev.huidoudour.installer.ui.components.PredictiveBackPage
@@ -128,10 +129,10 @@ fun MainScreen() {
     }
 
     val bottomNavItems = listOf(
-        BottomNavItemData(Screen.Home.route, R.string.title_home, ImageVector.vectorResource(R.drawable.ic_butterfly)),
-        BottomNavItemData(Screen.Shell.route, R.string.title_shell, ImageVector.vectorResource(R.drawable.ic_terminal)),
-        BottomNavItemData(Screen.Logs.route, R.string.title_notifications, ImageVector.vectorResource(R.drawable.ic_logs)),
-        BottomNavItemData(Screen.Settings.route, R.string.title_settings, ImageVector.vectorResource(R.drawable.ic_settings))
+        BottomNavItemData(Screen.Home.route, R.string.title_home, ImageVector.vectorResource(IconRes.drawable.ic_butterfly)),
+        BottomNavItemData(Screen.Shell.route, R.string.title_shell, ImageVector.vectorResource(IconRes.drawable.ic_terminal)),
+        BottomNavItemData(Screen.Logs.route, R.string.title_notifications, ImageVector.vectorResource(IconRes.drawable.ic_logs)),
+        BottomNavItemData(Screen.Settings.route, R.string.title_settings, ImageVector.vectorResource(IconRes.drawable.ic_settings))
     )
 
     Box(modifier = Modifier.fillMaxSize()) {

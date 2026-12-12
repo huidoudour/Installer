@@ -9,14 +9,14 @@
     <path
         android:pathData="M12,2.5 L12,11.5 M9,12.5 L15,12.5"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="@color/shell_function_icon"
+        android:strokeColor="@android:color/black"
         android:strokeWidth="1.8"
         android:strokeLineCap="round" />
     <!-- 外扩的帚头和分束刷毛，在小尺寸下仍能辨认。 -->
     <path
         android:pathData="M9,13.5 L15,13.5 L18,21 H6 Z M10,15.5 L9,21 M14,15.5 L15,21 M12,15.5 L12,21"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="@color/shell_function_icon"
+        android:strokeColor="@android:color/black"
         android:strokeWidth="1.5"
         android:strokeLineJoin="round"
         android:strokeLineCap="round" />

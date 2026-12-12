@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- lib-icons 模块说明，供 AndroidManifest 元数据引用 -->
+    <string name="icons_module_description">独立模块形式存放矢量图</string>
+</resources>

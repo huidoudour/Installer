@@ -66,6 +66,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.ui.components.PredictiveBackPage
 import dev.huidoudour.installer.auth.Authorizer
@@ -185,7 +186,7 @@ fun AdvancedSettingsScreen(
 
             SettingListItem(
                 item = SettingItemData(
-                    icon = ImageVector.vectorResource(R.drawable.ic_list),
+                    icon = ImageVector.vectorResource(IconRes.drawable.ic_list),
                     title = stringResource(R.string.lab_smart_authorizer_fallback_list),
                     subtitle = viewModel.enabledOrderLabel(),
                     colorPreview = null,
@@ -340,7 +341,7 @@ fun ExperimentalScreen(
 
             SettingListItem(
                 item = SettingItemData(
-                    icon = ImageVector.vectorResource(R.drawable.ic_lock),
+                    icon = ImageVector.vectorResource(IconRes.drawable.ic_lock),
                     title = stringResource(R.string.github_token),
                     subtitle = stringResource(
                         if (githubPat.isNotBlank()) R.string.token_configured else R.string.token_not_set
@@ -388,7 +389,7 @@ fun ExperimentalScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_version),
+                            imageVector = ImageVector.vectorResource(IconRes.drawable.ic_version),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -727,7 +728,7 @@ private fun CandidateRow(
             )
 
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                imageVector = ImageVector.vectorResource(IconRes.drawable.ic_package),
                 contentDescription = null,
                 modifier = Modifier
                     .size(28.dp)

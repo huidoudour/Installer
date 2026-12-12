@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 模块元数据：说明矢量图标以独立模块形式集中存放 -->
+    <application>
+        <meta-data
+            android:name="lib-icons"
+            android:value="@string/icons_module_description" />
+    </application>
+</manifest>

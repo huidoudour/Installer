@@ -7,6 +7,10 @@
         tools:ignore="GradleOverrides" />
 
     <application>
+        <!-- 模块元数据：说明本库提供 MT 文档提供器 -->
+        <meta-data
+            android:name="lib-mtprovider"
+            android:value="@string/mtprovider_module_description" />
         <provider
             android:name="bin.mt.file.content.MTDataFilesProvider"
             android:authorities="${applicationId}.MTDataFilesProvider"

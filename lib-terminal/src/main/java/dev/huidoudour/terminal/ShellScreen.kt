@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.huidoudour.icons.R as IconRes
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -221,14 +222,14 @@ fun FunctionKeysRow(
                 tooltip = stringResource(R.string.btn_shell_esc_desc), onClick = onEsc)
             FunctionKeyButton(text = stringResource(R.string.btn_shell_tab),
                 tooltip = stringResource(R.string.btn_shell_tab_desc), onClick = onTab)
-            FunctionKeyButton(icon = painterResource(R.drawable.ic_shell_clear),
+            FunctionKeyButton(icon = painterResource(IconRes.drawable.ic_shell_clear),
                 tooltip = stringResource(R.string.btn_shell_clear_desc),
                 onClick = onClearScreen)
-            FunctionKeyButton(icon = painterResource(R.drawable.ic_shell_copy),
+            FunctionKeyButton(icon = painterResource(IconRes.drawable.ic_shell_copy),
                 tooltip = stringResource(R.string.btn_shell_copy_desc), onClick = onCopy)
-            FunctionKeyButton(icon = painterResource(R.drawable.ic_shell_quick),
+            FunctionKeyButton(icon = painterResource(IconRes.drawable.ic_shell_quick),
                 tooltip = stringResource(R.string.btn_shell_quick_desc), onClick = onQuickCommands)
-            FunctionKeyButton(icon = painterResource(R.drawable.ic_shell_save),
+            FunctionKeyButton(icon = painterResource(IconRes.drawable.ic_shell_save),
                 tooltip = stringResource(R.string.btn_shell_save_desc), onClick = onSave)
             FunctionKeyButton(text = "Aa",
                 tooltip = stringResource(R.string.btn_shell_font_desc, currentFontName),
@@ -263,12 +264,12 @@ fun FunctionKeyButton(
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
-            // 保留 XML 图标定义的颜色，不施加 Compose tint。
+            // 与其他图标一致：XML 仅定义黑色描边，由主题前景色 tint 着色，日夜自适应。
             Icon(
                 painter = icon,
                 contentDescription = tooltip,
                 modifier = Modifier.size(20.dp),
-                tint = Color.Unspecified
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
             )
         } else {
             Text(

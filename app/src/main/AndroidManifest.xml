@@ -181,8 +181,7 @@
             android:value="56" />
         <meta-data
             android:name="me.huidoudour.file.manager"
-            android:value="true"
-            android:resource="@string/my_meta_info" />
+            android:value="@string/my_meta_info" />
     </application>
 
 </manifest>

@@ -33,4 +33,5 @@
     <string name="close">Close</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
+    <string name="terminal_module_description">Terminal feature module</string>
 </resources>

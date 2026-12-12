@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- lib-mtprovider 模块说明，供 AndroidManifest 元数据引用 -->
+    <string name="mtprovider_module_description">MT 文档提供器模块</string>
+</resources>
