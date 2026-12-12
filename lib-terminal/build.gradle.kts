@@ -16,7 +16,8 @@ android {
     defaultConfig {
         minSdk = 28
         ndk {
-            abiFilters += setOf( "arm64-v8a" , "x86_64" , "x86" , "armeabi-v7a" )
+            //abiFilters += setOf( "arm64-v8a" , "x86_64" , "x86" , "armeabi-v7a" )
+            abiFilters += setOf( "arm64-v8a" , "x86_64" )
         }
     }
 

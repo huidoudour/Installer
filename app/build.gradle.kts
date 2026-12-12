@@ -104,7 +104,8 @@ android {
         @Suppress("UnstableApiUsage")
         externalNativeBuild {
             cmake {
-                abiFilters += setOf( "arm64-v8a" , "x86_64" , "x86" , "armeabi-v7a" )
+                //abiFilters += setOf( "arm64-v8a" , "x86_64" , "x86" , "armeabi-v7a" )
+                abiFilters += setOf( "arm64-v8a" , "x86_64" )
             }
         }
     }
