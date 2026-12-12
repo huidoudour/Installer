@@ -33,6 +33,8 @@
 - [DP-Hridayan/aShellYou](https://github.com/DP-Hridayan/aShellYou)<br>
 - [sunilpaulmathew/ashell](https://gitlab.com/sunilpaulmathew/ashell)<br>
 - [termux/termux-app](https://github.com/termux/termux-app)<br>
+- [microsoft/cascadia-code](https://github.com/microsoft/cascadia-code)  终端字体 Cascadia Mono，SIL OFL 1.1<br>
+- [googlefonts/robotomono](https://github.com/googlefonts/robotomono)  终端字体 Roboto Mono，SIL OFL 1.1<br>
 
 > 若有任何涉及到侵权的地方，请联系我<br>
 > 此项目遵循开源依赖上游开源协议规则
