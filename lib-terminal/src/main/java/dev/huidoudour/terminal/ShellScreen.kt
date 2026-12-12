@@ -91,6 +91,8 @@ fun ShellScreen(
     }
 
     var showQuickCommandsDialog by remember { mutableStateOf(false) }
+    // 终端字体: 功能键栏按钮循环切换并持久化
+    var terminalFont by remember { mutableStateOf(TerminalFont.current(context)) }
 
     Box(
         modifier = Modifier
@@ -108,6 +110,13 @@ fun ShellScreen(
                 onClearScreen = { viewModel.clearScreen() },
                 onCopy = { viewModel.copyOutput() },
                 onQuickCommands = { showQuickCommandsDialog = true },
+                onCycleFont = {
+                    val next = TerminalFont.next(terminalFont)
+                    terminalFont = next
+                    TerminalFont.save(context, next)
+                    Toast.makeText(context, context.getString(R.string.font_switched, next.displayName), Toast.LENGTH_SHORT).show()
+                },
+                currentFontName = terminalFont.displayName,
                 onSave = {
                     val result = viewModel.saveOutput(context)
                     if (result.isSuccess) {
@@ -147,6 +156,7 @@ fun ShellScreen(
                     TerminalView(
                         terminal = viewModel.terminal,
                         onKeyInput = { bytes -> viewModel.sendKeyInput(bytes) },
+                        font = terminalFont,
                         onTerminalSizeChanged = viewModel::setTerminalSize,
                         modifier = Modifier
                             .fillMaxSize()
@@ -181,7 +191,9 @@ fun FunctionKeysRow(
     onClearScreen: () -> Unit,
     onCopy: () -> Unit,
     onQuickCommands: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onCycleFont: () -> Unit,
+    currentFontName: String
 ) {
     Surface(
         modifier = Modifier
@@ -218,6 +230,9 @@ fun FunctionKeysRow(
                 tooltip = stringResource(R.string.btn_shell_quick_desc), onClick = onQuickCommands)
             FunctionKeyButton(icon = painterResource(R.drawable.ic_shell_save),
                 tooltip = stringResource(R.string.btn_shell_save_desc), onClick = onSave)
+            FunctionKeyButton(text = "Aa",
+                tooltip = stringResource(R.string.btn_shell_font_desc, currentFontName),
+                onClick = onCycleFont)
         }
     }
 }

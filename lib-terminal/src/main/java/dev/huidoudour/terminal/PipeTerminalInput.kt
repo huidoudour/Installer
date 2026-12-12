@@ -1,9 +1,17 @@
 package dev.huidoudour.terminal
 
-/** A pipe has no tty line discipline: edit locally and write only completed lines. */
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * A pipe has no tty line discipline: edit locally and write only completed lines.
+ * The shell never sees Tab in this mode, so completion is resolved through [complete].
+ */
 internal class PipeTerminalInput(
     private val terminal: TerminalEmulator,
-    private val write: (ByteArray) -> Unit
+    private val write: (ByteArray) -> Unit,
+    private val homeDir: String = "/",
+    private val complete: ((cwd: String, token: String, commandPosition: Boolean) -> List<String>)? = null
 ) {
     private var line = ""
     private var caret = 0
@@ -14,12 +22,23 @@ internal class PipeTerminalInput(
     private var historyIndex = 0
     private var historyDraft = ""
 
-    fun reset() {
+    // The pipe shell keeps its own working directory; completion has to follow it.
+    private var cwd = homeDir
+    private var previousCwd: String? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var completionInFlight = false
+
+    fun reset(resetCwd: Boolean = false) {
         line = ""
         caret = 0
         anchorRow = null
         escape = ""
         historyIndex = history.size
+        if (resetCwd) {
+            cwd = homeDir
+            previousCwd = null
+        }
     }
 
     fun accept(bytes: ByteArray) {
@@ -60,7 +79,7 @@ internal class PipeTerminalInput(
                     caret = previous
                     redraw()
                 }
-                '\t' -> { line = line.substring(0, caret) + c + line.substring(caret); caret++; redraw() }
+                '\t' -> requestCompletion()
                 '\u0001' -> { caret = 0; redraw() }
                 '\u0005' -> { caret = line.length; redraw() }
                 '\u0002' -> move(-1)
@@ -88,6 +107,71 @@ internal class PipeTerminalInput(
                 '\u0004' -> if (line.isNotEmpty()) commit()
             }
         }
+    }
+
+    /** Tab in pipe mode: ask the privileged shell for candidates instead of inserting a tab. */
+    private fun requestCompletion() {
+        val provider = complete ?: return
+        if (completionInFlight) return
+        var tokenStart = caret
+        while (tokenStart > 0 && !line[tokenStart - 1].isWhitespace() &&
+            line[tokenStart - 1] !in "|;&()<>"
+        ) {
+            tokenStart--
+        }
+        val token = line.substring(tokenStart, caret)
+        val before = line.substring(0, tokenStart).trimEnd()
+        val commandPosition = before.isEmpty() ||
+                before.endsWith("|") || before.endsWith(";") ||
+                before.endsWith("&") || before.endsWith("(")
+        val lineSnapshot = line
+        val caretSnapshot = caret
+        val cwdSnapshot = cwd
+        completionInFlight = true
+        Thread({
+            val candidates = try {
+                provider(cwdSnapshot, token, commandPosition)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mainHandler.post {
+                completionInFlight = false
+                // Input moved on while the shell was listing: drop the stale answer.
+                if (line == lineSnapshot && caret == caretSnapshot) {
+                    applyCompletion(tokenStart, token, candidates)
+                }
+            }
+        }, "pipe-completion").start()
+    }
+
+    private fun applyCompletion(tokenStart: Int, token: String, candidates: List<String>) {
+        val unique = candidates
+            .filter { it.isNotEmpty() && it.startsWith(token) }
+            .distinct()
+            .sorted()
+        if (unique.isEmpty()) return
+        if (unique.size > 1) {
+            val prefix = unique.reduce { acc, value -> acc.commonPrefixWith(value) }
+            if (prefix.length > token.length) {
+                replaceRange(tokenStart, token, prefix)
+                return
+            }
+            // No further shared prefix: list the candidates below the prompt line.
+            echo("\n" + unique.joinToString("  ") + "\n")
+            anchorRow = null
+            redraw()
+            return
+        }
+        val match = unique[0]
+        // Directories keep the trailing slash so the next Tab descends; files get a space.
+        replaceRange(tokenStart, token, match, if (match.endsWith("/")) "" else " ")
+    }
+
+    private fun replaceRange(tokenStart: Int, token: String, replacement: String, suffix: String = "") {
+        if (replacement.length <= token.length && suffix.isEmpty()) return
+        line = line.substring(0, tokenStart) + replacement + suffix + line.substring(caret)
+        caret = tokenStart + replacement.length + suffix.length
+        redraw()
     }
 
     private fun handleEscape(sequence: String) {
@@ -130,8 +214,37 @@ internal class PipeTerminalInput(
             history.add(line)
             if (history.size > 100) history.removeAt(0)
         }
+        trackCwd(line)
         reset()
         write(command)
+    }
+
+    /** Mirror simple `cd` invocations so Tab completion lists the right directory. */
+    private fun trackCwd(command: String) {
+        val match = Regex("^\\s*cd(?:\\s+(.+?))?\\s*$").find(command) ?: return
+        val raw = match.groupValues[1].trim().trim('\'', '"')
+        val target = when {
+            raw.isEmpty() || raw == "~" || raw == "\$HOME" -> homeDir
+            raw == "-" -> previousCwd ?: return
+            raw.startsWith("~/") -> homeDir + raw.removePrefix("~")
+            raw.contains("$") || raw.contains("`") || raw.contains("*") || raw.contains("?") -> return
+            raw.startsWith("/") -> raw
+            else -> "${cwd.trimEnd('/')}/$raw"
+        }
+        previousCwd = cwd
+        cwd = normalizePath(target)
+    }
+
+    private fun normalizePath(path: String): String {
+        val parts = ArrayDeque<String>()
+        for (part in path.split('/')) {
+            when (part) {
+                "", "." -> {}
+                ".." -> if (parts.isNotEmpty()) parts.removeLast()
+                else -> parts.addLast(part)
+            }
+        }
+        return "/" + parts.joinToString("/")
     }
 
     private fun echo(text: String) {

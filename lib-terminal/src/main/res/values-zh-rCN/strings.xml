@@ -15,6 +15,8 @@
     <string name="btn_shell_copy_desc">复制终端全部内容</string>
     <string name="btn_shell_quick_desc">打开快捷命令列表</string>
     <string name="btn_shell_save_desc">保存并分享终端输出</string>
+    <string name="btn_shell_font_desc">切换终端字体（当前：%1$s）</string>
+    <string name="font_switched">字体：%1$s</string>
     <string name="terminal_output">终端输出</string>
     <string name="content_description_history">历史</string>
     <string name="content_description_bookmarks">书签</string>

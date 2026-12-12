@@ -17,6 +17,7 @@ updates:
     registries: "*"
     ignore:
       - dependency-name: "self.*"
+      - dependency-name: "gradle-wrapper"
     cooldown:
       exclude:
         - "com.android.*"

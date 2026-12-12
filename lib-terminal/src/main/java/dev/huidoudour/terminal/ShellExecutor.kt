@@ -187,13 +187,13 @@ object ShellExecutor {
 
     // ========== 通过反射调用 Shizuku.newProcess ==========
 
-    private fun createShizukuProcess(args: Array<String>): Process? {
+    private fun createShizukuProcess(args: Array<String>, env: Array<String>? = null, dir: String? = null): Process? {
         return try {
             val shizukuClass = Class.forName("rikka.shizuku.Shizuku")
             for (method in shizukuClass.declaredMethods) {
                 if (method.name == "newProcess") {
                     method.isAccessible = true
-                    return method.invoke(null, args, null, null) as Process
+                    return method.invoke(null, args, env, dir) as Process
                 }
             }
             null
@@ -388,12 +388,11 @@ object ShellExecutor {
     }
 
     /**
-     * 计算终端会话的默认工作目录:
-     *  - Shizuku 模式: /data/local/tmp (shell UID 权限)
-     *  - 否则: app 私有目录 (app 对其拥有完全读写权限, 避免 Scoped Storage 下无法访问 /sdcard)
+     * PTY 会话的默认工作目录: app 私有目录
+     * (app 对其拥有完全读写权限, 避免 Scoped Storage 下无法访问 /sdcard)。
+     * Shizuku 管道会话从 "/" 启动, 与系统 shell 行为一致。
      */
     fun defaultShellCwd(context: Context): String {
-        if (shouldUseShizukuTerminal(context)) return "/data/local/tmp"
         val home = File(context.filesDir, "home")
         if (!home.exists()) home.mkdirs()
         return home.absolutePath
@@ -413,7 +412,7 @@ object ShellExecutor {
         destroyPtySession()
 
         return if (shouldUseShizukuTerminal(context)) {
-            startShizukuSession(callback)
+            startShizukuSession(callback, "/")
         } else {
             startPtySession(callback, rows, cols, defaultShellCwd(context))
         }
@@ -423,14 +422,16 @@ object ShellExecutor {
      * 创建并启动 Shizuku Shell 会话 (shell UID 权限).
      */
     fun startShizukuSession(
-        callback: ExecuteCallback
+        callback: ExecuteCallback,
+        cwd: String = "/"
     ): ShizukuShellSession? {
         destroyPtySession()
 
         return try {
             Log.d(TAG, "Starting Shizuku shell session")
-            // 使用 -i 强制交互模式，pipe 模式下也能显示提示符
-            val process = createShizukuProcess(arrayOf("sh", "-i"))
+            // 使用 -i 强制交互模式，pipe 模式下也能显示提示符；
+            // 固定起始目录，本地 Tab 补全才能与 shell 的工作目录保持一致
+            val process = createShizukuProcess(arrayOf("sh", "-i"), null, cwd)
                 ?: throw Exception("Failed to create Shizuku process")
 
             val session = ShizukuShellSession(process, callback)
@@ -500,6 +501,35 @@ object ShellExecutor {
     /** 设置 PTY 终端尺寸 (仅 PTY 模式有效) */
     fun setPtyWindowSize(rows: Int, cols: Int) {
         ptySession?.setWindowSize(rows, cols)
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    /**
+     * 管道会话的 Tab 补全 (后台线程调用):
+     * 命令名从 $PATH 匹配，路径按 [cwd] 做 glob；目录候选带尾斜杠。
+     */
+    fun completeShell(cwd: String, token: String, commandPosition: Boolean): List<String> {
+        val quoted = shellQuote(token)
+        val script = if (commandPosition && token.isNotEmpty() && !token.contains('/')) {
+            "IFS=:; for d in \$PATH; do for f in \"\$d\"/$quoted*; do " +
+                    "[ -f \"\$f\" ] && [ -x \"\$f\" ] && echo \"\${f##*/}\"; done; done"
+        } else {
+            "cd ${shellQuote(cwd)} 2>/dev/null || exit 0; " +
+                    "for f in $quoted*; do [ -e \"\$f\" ] || continue; " +
+                    "if [ -d \"\$f\" ]; then echo \"\$f/\"; else echo \"\$f\"; fi; done"
+        }
+        val process = createShizukuProcess(arrayOf("sh", "-c", script), null, cwd) ?: return emptyList()
+        return try {
+            process.inputStream.bufferedReader().use { reader -> reader.readLines() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(200)
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            try { process.destroy() } catch (_: Exception) {}
+        }
     }
 
     /** 销毁所有会话 */

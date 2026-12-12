@@ -36,6 +36,7 @@ fun TerminalView(
     terminal: TerminalEmulator,
     onKeyInput: (ByteArray) -> Unit,
     modifier: Modifier = Modifier,
+    font: TerminalFont = TerminalFont.CascadiaMono,
     onTerminalSizeChanged: (rows: Int, cols: Int) -> Unit = { rows, cols -> terminal.resize(rows, cols) }
 ) {
     var screenVersion by remember(terminal) { mutableIntStateOf(0) }
@@ -78,7 +79,7 @@ fun TerminalView(
 
     val density = LocalDensity.current
     val fontSizePx = with(density) { 12f.sp.toPx() }
-    val renderer = remember(context, fontSizePx) { TerminalRenderer(context, fontSizePx) }
+    val renderer = remember(context, fontSizePx, font) { TerminalRenderer(context, fontSizePx, font) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(terminal, viewportSize, renderer) {
         if (viewportSize.width > 0 && viewportSize.height > 0) {

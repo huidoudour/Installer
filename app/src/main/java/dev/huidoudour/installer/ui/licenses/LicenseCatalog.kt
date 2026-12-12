@@ -86,6 +86,11 @@ object LicenseCatalog {
             url = "https://android.googlesource.com/platform/tools/apksig",
         ),
         LicenseEntry(
+            name = "Cascadia Mono",
+            license = "OFL-1.1",
+            url = "https://github.com/microsoft/cascadia-code",
+        ),
+        LicenseEntry(
             name = "Roboto Mono",
             license = "OFL-1.1",
             url = "https://github.com/googlefonts/robotomono",

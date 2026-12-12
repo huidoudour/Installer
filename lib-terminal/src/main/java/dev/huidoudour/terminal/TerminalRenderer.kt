@@ -11,10 +11,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Owns the font and grid used for text, cursor, scrolling and terminal sizing. */
-internal class TerminalRenderer(context: Context, fontSizePx: Float) {
+internal class TerminalRenderer(context: Context, fontSizePx: Float, font: TerminalFont) {
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         // System monospace can be replaced by OEM/theme fonts with variable advances.
-        typeface = requireNotNull(ResourcesCompat.getFont(context, R.font.terminal_monospace))
+        typeface = requireNotNull(ResourcesCompat.getFont(context, font.fontRes))
         textSize = fontSizePx
     }
     val cellWidth = textPaint.measureText("M").coerceAtLeast(1f)

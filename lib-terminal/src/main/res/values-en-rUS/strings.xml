@@ -15,6 +15,8 @@
     <string name="btn_shell_copy_desc">Copy all terminal output</string>
     <string name="btn_shell_quick_desc">Open quick commands list</string>
     <string name="btn_shell_save_desc">Save and share terminal output</string>
+    <string name="btn_shell_font_desc">Switch terminal typeface (current: %1$s)</string>
+    <string name="font_switched">Typeface: %1$s</string>
     <string name="terminal_output">Terminal Output</string>
     <string name="content_description_history">History</string>
     <string name="content_description_bookmarks">Bookmarks</string>

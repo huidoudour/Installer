@@ -44,7 +44,15 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
     var ptyColCount by mutableIntStateOf(80)
         private set
 
-    private val pipeInput = PipeTerminalInput(terminal, ::sendRawKeyInput)
+    private val pipeInput = PipeTerminalInput(
+        terminal = terminal,
+        write = ::sendRawKeyInput,
+        // Shizuku 会话从 "/" 启动 (见 startShizukuSession), 补全按同一目录跟踪
+        homeDir = "/",
+        complete = { cwd, token, commandPosition ->
+            ShellExecutor.completeShell(cwd, token, commandPosition)
+        }
+    )
 
     init {
         val welcome = buildString {
@@ -58,7 +66,7 @@ class ShellViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun initPtySession() {
-        pipeInput.reset()
+        pipeInput.reset(resetCwd = true)
         val session = ShellExecutor.startTerminalSession(
             context = getApplication(),
             callback = object : ShellExecutor.ExecuteCallback {
