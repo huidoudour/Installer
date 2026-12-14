@@ -14,7 +14,7 @@ Installer：使用 Kotlin + Jetpack Compose 编写的 Android 安装器，支持
 - **UI 层** (`ui/`)：纯 Jetpack Compose。`MainActivity` 承载底部导航（Home / Shell / Logs / Settings），其余按功能拆分为 `ui.installer`（安装对话框）、`ui.lab`（高级与实验功能）、`ui.settings`、`ui.logs`、`ui.me`、`ui.changelog`、`ui.licenses`，另有 `ui.dialogs`、`ui.components`、`ui.theme`
 - **状态层**：各页面使用独立 ViewModel（如 `SettingsViewModel`、`LabViewModel`、`ShellViewModel`），以 `StateFlow` 暴露状态，UI 通过 `collectAsState()` 订阅并回调事件
 - **授权层** (`auth/`)：`Authorizer` 抽象各特权安装方式；`ShizukuInstallHelper` / `DhizukuInstallHelper` 分别走 Shizuku 与 Dhizuku 会话；`InstallDispatcher` 负责分发；`SmartAuthorizer` 按候选顺序回退尝试；`PrivilegeHelper` 统一管理授权模式与开关
-- **安装层** (`install/`)：`XapkInstaller`（XAPK/APKS/APKM/ZIP）、`MultiApkZip`（多 APK 逐个安装）、`PackageInfoHelper`（包信息解析）、`InstallFailureAnalyzer`（失败分析）、`LocalIntentReceiver`、`InstallCacheCleaner`
+- **安装层** (`install/`)：`XapkInstaller`（XAPK/APKS/APKM/ZIP，含与 APK 同名的 `.dm` dex 元数据自动匹配）、`MultiApkZip`（多 APK 逐个安装）、`PackageInfoHelper`（包信息解析）、`InstallFailureAnalyzer`（失败分析）、`LocalIntentReceiver`、`InstallCacheCleaner`
 - **隐藏 API 层** (`hidden-api/`)：compileOnly 模块，提供 `android.content.pm`（IPackageManager / PackageInstaller / IPackageInstallerSession 等）与 `android.os`（ServiceManager / UserHandle）隐藏类声明，配合 hiddenapibypass 反射调用
 - **终端层** (`lib-terminal/`)：Compose 终端（`ShellScreen` / `TerminalView` / `TerminalEmulator`）+ `ShellExecutor` + `TermuxBridge`（JNI，`termux_bridge.c`，基于 forkpty 的 PTY 子进程）
 - **图标库** (`lib-icons/`)：集中存放所有通用 `ic_*` 矢量图标（namespace `dev.huidoudour.icons`），app 与 lib-terminal 通过 `implementation(project(":lib-icons"))` 依赖；应用自身 launcher 图标保留在 app

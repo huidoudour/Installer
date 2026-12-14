@@ -144,7 +144,10 @@ object ShizukuInstallHelper {
                 callback.onProgress("Starting APK installation (Shizuku Binder)...")
 
                 // 主方案：通过 ShizukuBinderWrapper + PackageInstaller.Session API
-                installViaPackageInstaller(context, listOf(apkFile), allowDowngrade, callback)
+                // 单独安装的 APK 若同目录存在同名 dex 元数据（.dm），也一并带上
+                installViaPackageInstaller(
+                    context, singleApkBundle(apkFile), allowDowngrade, callback
+                )
                 callback.onSuccess(context.getString(R.string.install_success))
             } catch (binderError: Exception) {
                 Log.w("ShizukuInstallHelper",
@@ -160,9 +163,24 @@ object ShizukuInstallHelper {
         }.start()
     }
 
+    /** 单 APK 安装：把同目录下同名的 dex 元数据（`.dm`）作为伴随文件附上。 */
+    private fun singleApkBundle(apkFile: File): XapkInstaller.ExtractedFiles {
+        val parent = apkFile.absoluteFile.parentFile
+        val dexMetadata = parent
+            ?.let { File(it, apkFile.nameWithoutExtension + ".dm") }
+            ?.takeIf { it.isFile }
+        return XapkInstaller.ExtractedFiles(
+            apks = listOf(apkFile),
+            dexMetadata = listOfNotNull(dexMetadata)
+        )
+    }
+
     /**
      * 安装 XAPK (多个 APK)。
      * 优先使用 ShizukuBinderWrapper + PackageInstaller.Session API。
+     *
+     * 容器内若带有与 APK 同名的 dex 元数据（`.dm`），会作为 ART 元数据
+     * 一并写入同一个安装会话；元数据不被系统接受时自动去掉再重试一次。
      */
     fun installXapk(
         context: Context,
@@ -173,17 +191,23 @@ object ShizukuInstallHelper {
         callback: InstallCallback
     ) {
         Thread {
-            var extractedApks: List<File>? = null
+            var extracted: XapkInstaller.ExtractedFiles? = null
             try {
                 callback.onProgress("Extracting XAPK...")
 
-                extractedApks = XapkInstaller.extractXapk(context, xapkPath)
-                callback.onProgress("Extraction complete, ${extractedApks.size} APKs found")
+                val bundle = XapkInstaller.extractXapk(context, xapkPath)
+                extracted = bundle
+                val dmSuffix = if (bundle.dexMetadata.isNotEmpty()) {
+                    ", ${bundle.dexMetadata.size} dex metadata file(s)"
+                } else {
+                    ""
+                }
+                callback.onProgress("Extraction complete, ${bundle.apks.size} APKs found$dmSuffix")
 
                 // 主方案：通过 ShizukuBinderWrapper + PackageInstaller.Session API
-                installViaPackageInstaller(context, extractedApks, allowDowngrade, callback)
+                installViaPackageInstaller(context, bundle, allowDowngrade, callback)
                 callback.onSuccess(
-                    context.getString(R.string.xapk_install_success_msg, extractedApks.size)
+                    context.getString(R.string.xapk_install_success_msg, bundle.apks.size)
                 )
             } catch (binderError: Exception) {
                 Log.w("ShizukuInstallHelper",
@@ -196,7 +220,7 @@ object ShizukuInstallHelper {
                     callback.onError(context.getString(R.string.xapk_install_exception, shellError.message))
                 }
             } finally {
-                extractedApks?.let { XapkInstaller.cleanupTempFiles(it) }
+                extracted?.let { XapkInstaller.cleanupTempFiles(it.all) }
             }
         }.start()
     }
@@ -215,7 +239,7 @@ object ShizukuInstallHelper {
     @Throws(Exception::class)
     private fun installViaPackageInstaller(
         context: Context,
-        apkFiles: List<File>,
+        extracted: XapkInstaller.ExtractedFiles,
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
@@ -226,13 +250,13 @@ object ShizukuInstallHelper {
 
         // 2. 按包名分组：一个容器可能打包多个独立应用，
         // 同一个安装会话只能承载同一个包的 base + splits
-        val groups = PackageInfoHelper.groupByPackageName(context, apkFiles)
+        val groups = PackageInfoHelper.groupByPackageName(context, extracted.apks)
         if (groups.size > 1) {
             callback.onProgress("Container contains ${groups.size} packages, installing one by one...")
         }
 
         // 常规后端需要 shell 权限的 PackageInstaller；全部为首次安装时无需创建
-        val regularInstaller by lazy { getPackageInstaller(context) }
+        val regularInstallerProvider = { getPackageInstaller(context) }
 
         // 3. 逐包安装
         var groupIndex = 0
@@ -246,20 +270,61 @@ object ShizukuInstallHelper {
                 if (useNonAdbBackend) "Using app-owned non-ADB install session (first install)..."
                 else "Using Shizuku Binder approach..."
             )
+
+            // 与 APK 同名的 dex 元数据（容器里常见的 baselineProfile/<层级>/<apk>.dm）
+            val dexMetadata = extracted.firstDexMetadataFor(apks)
+            if (dexMetadata != null) {
+                callback.onProgress("Dex metadata matched: ${dexMetadata.name}")
+            }
+
             try {
-                if (useNonAdbBackend) {
-                    installPackageGroupNonAdb(
-                        context, apks, groupIndex, groups.size, allowDowngrade, callback
+                try {
+                    installGroup(
+                        context, useNonAdbBackend, regularInstallerProvider, apks, dexMetadata,
+                        groupIndex, groups.size, allowDowngrade, callback
                     )
-                } else {
-                    installPackageGroup(
-                        context, regularInstaller, apks,
+                } catch (groupError: Exception) {
+                    // dex 元数据与当前 APK / ABI / DEX 校验值不兼容时，
+                    // 系统可能拒绝整个会话，此时退回不带元数据的安装
+                    if (dexMetadata == null) throw groupError
+                    callback.onProgress(
+                        "Install with dex metadata failed: ${groupError.message}; retrying without it"
+                    )
+                    installGroup(
+                        context, useNonAdbBackend, regularInstallerProvider, apks, null,
                         groupIndex, groups.size, allowDowngrade, callback
                     )
                 }
             } catch (e: Exception) {
                 throw Exception("[$groupIndex/${groups.size}] $packageName: ${e.message}", e)
             }
+        }
+    }
+
+    /**
+     * 按选定的后端安装单个包（base + splits，可选附带 dex 元数据）。
+     */
+    @Throws(Exception::class)
+    private fun installGroup(
+        context: Context,
+        useNonAdbBackend: Boolean,
+        regularInstallerProvider: () -> PackageInstaller,
+        apks: List<File>,
+        dexMetadata: File?,
+        groupIndex: Int,
+        groupCount: Int,
+        allowDowngrade: Boolean,
+        callback: InstallCallback
+    ) {
+        if (useNonAdbBackend) {
+            installPackageGroupNonAdb(
+                context, apks, dexMetadata, groupIndex, groupCount, allowDowngrade, callback
+            )
+        } else {
+            installPackageGroup(
+                context, regularInstallerProvider(), apks, dexMetadata,
+                groupIndex, groupCount, allowDowngrade, callback
+            )
         }
     }
 
@@ -277,6 +342,7 @@ object ShizukuInstallHelper {
     private fun installPackageGroupNonAdb(
         context: Context,
         apkFiles: List<File>,
+        dexMetadata: File?,
         groupIndex: Int,
         groupCount: Int,
         allowDowngrade: Boolean,
@@ -319,8 +385,8 @@ object ShizukuInstallHelper {
         // PACKAGE_VERIFICATION_AGENT，系统会直接拒绝整个会话。
         applyRequesterUid(context, params, callback, restrictToSelf = true)
 
-        // 设置 APK 大小
-        val totalSize = apkFiles.sumOf { it.length() }
+        // 设置 APK 大小（含随会话提交的 dex 元数据）
+        val totalSize = apkFiles.sumOf { it.length() } + (dexMetadata?.length() ?: 0L)
         params.setSize(totalSize)
 
         // Android 14+ 可为指定 UID 关闭安装校验（必须在下发 createSession 之前）。
@@ -351,6 +417,11 @@ object ShizukuInstallHelper {
                     }
                     session.fsync(outputStream)
                 }
+            }
+
+            // 自建会话同样按文件名配对 ART 元数据，系统识别后可直接省掉一次 dex2oat
+            if (dexMetadata != null) {
+                writeDexMetadata(session, dexMetadata, label, callback)
             }
 
             callback.onProgress("${label}Submitting install...")
@@ -414,6 +485,7 @@ object ShizukuInstallHelper {
         context: Context,
         packageInstaller: PackageInstaller,
         apkFiles: List<File>,
+        dexMetadata: File?,
         groupIndex: Int,
         groupCount: Int,
         allowDowngrade: Boolean,
@@ -462,8 +534,8 @@ object ShizukuInstallHelper {
         // 设置请求者 UID（originating Uid）—— 与 InstallerX 一致
         applyRequesterUid(context, params, callback)
 
-        // 设置 APK 大小
-        val totalSize = apkFiles.sumOf { it.length() }
+        // 设置 APK 大小（含随会话提交的 dex 元数据）
+        val totalSize = apkFiles.sumOf { it.length() } + (dexMetadata?.length() ?: 0L)
         params.setSize(totalSize)
 
         callback.onProgress("${label}Creating install session via Shizuku Binder...")
@@ -476,32 +548,62 @@ object ShizukuInstallHelper {
         val session = packageInstaller.openSession(sessionId)
         wrapSessionBinder(session)
 
-        // 写入 APK 数据
-        for ((index, apkFile) in apkFiles.withIndex()) {
-            val name = apkFile.name
-            callback.onProgress("${label}[${index + 1}/${apkFiles.size}] Writing $name...")
-            session.openWrite(name, 0, apkFile.length()).use { outputStream ->
-                FileInputStream(apkFile).use { input ->
-                    input.copyTo(outputStream)
+        try {
+            // 写入 APK 数据
+            for ((index, apkFile) in apkFiles.withIndex()) {
+                val name = apkFile.name
+                callback.onProgress("${label}[${index + 1}/${apkFiles.size}] Writing $name...")
+                session.openWrite(name, 0, apkFile.length()).use { outputStream ->
+                    FileInputStream(apkFile).use { input ->
+                        input.copyTo(outputStream)
+                    }
+                    session.fsync(outputStream)
                 }
-                session.fsync(outputStream)
             }
+
+            // dex 元数据必须在 APK 之后写入：系统按同名文件配对 ART 元数据
+            if (dexMetadata != null) {
+                writeDexMetadata(session, dexMetadata, label, callback)
+            }
+
+            // 提交安装
+            callback.onProgress("${label}Submitting install...")
+            val receiver = LocalIntentReceiver()
+            session.commit(receiver.getIntentSender())
+
+            val resultIntent = receiver.getResult()
+            val status = resultIntent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_FAILURE
+            )
+
+            if (status != PackageInstaller.STATUS_SUCCESS) {
+                val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                throw Exception(context.getString(R.string.install_failed_status, status, msg))
+            }
+        } finally {
+            runCatching { session.close() }
         }
+    }
 
-        // 提交安装
-        callback.onProgress("${label}Submitting install...")
-        val receiver = LocalIntentReceiver()
-        session.commit(receiver.getIntentSender())
-
-        val resultIntent = receiver.getResult()
-        val status = resultIntent.getIntExtra(
-            PackageInstaller.EXTRA_STATUS,
-            PackageInstaller.STATUS_FAILURE
-        )
-
-        if (status != PackageInstaller.STATUS_SUCCESS) {
-            val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-            throw Exception(context.getString(R.string.install_failed_status, status, msg))
+    /**
+     * 把 dex 元数据（`.dm`）写入安装会话。
+     *
+     * 文件名必须与同会话中 APK 的名字配对（`base.apk` ↔ `base.dm`），
+     * 系统在提交时才会把它当作 ART 元数据而不是普通文件。
+     */
+    private fun writeDexMetadata(
+        session: PackageInstaller.Session,
+        dexMetadata: File,
+        label: String,
+        callback: InstallCallback
+    ) {
+        callback.onProgress("${label}Writing dex metadata ${dexMetadata.name}...")
+        session.openWrite(dexMetadata.name, 0, dexMetadata.length()).use { outputStream ->
+            FileInputStream(dexMetadata).use { input ->
+                input.copyTo(outputStream)
+            }
+            session.fsync(outputStream)
         }
     }
 
@@ -683,12 +785,14 @@ object ShizukuInstallHelper {
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
-        val extractedApks = XapkInstaller.extractXapk(context, xapkPath)
-        callback.onProgress("Extraction complete, ${extractedApks.size} APKs found (shell fallback)")
+        val extracted = XapkInstaller.extractXapk(context, xapkPath)
+        callback.onProgress(
+            "Extraction complete, ${extracted.apks.size} APKs found (shell fallback)"
+        )
 
         try {
             // 按包名分组：每个包的 base + splits 单独走一次会话
-            val groups = PackageInfoHelper.groupByPackageName(context, extractedApks)
+            val groups = PackageInfoHelper.groupByPackageName(context, extracted.apks)
             if (groups.size > 1) {
                 callback.onProgress("Container contains ${groups.size} packages, installing one by one...")
             }
@@ -696,17 +800,34 @@ object ShizukuInstallHelper {
             var groupIndex = 0
             for ((packageName, apks) in groups) {
                 groupIndex++
+                val dexMetadata = extracted.firstDexMetadataFor(apks)
+                if (dexMetadata != null) {
+                    callback.onProgress("Dex metadata matched: ${dexMetadata.name}")
+                }
                 try {
-                    installPackageGroupViaShell(
-                        context, apks, replaceExisting, grantPermissions, allowDowngrade, callback
-                    )
+                    try {
+                        installPackageGroupViaShell(
+                            context, apks, dexMetadata,
+                            replaceExisting, grantPermissions, allowDowngrade, callback
+                        )
+                    } catch (groupError: Exception) {
+                        // 元数据不被接受时退回不带元数据的会话，避免整包安装失败
+                        if (dexMetadata == null) throw groupError
+                        callback.onProgress(
+                            "Install with dex metadata failed: ${groupError.message}; retrying without it"
+                        )
+                        installPackageGroupViaShell(
+                            context, apks, null,
+                            replaceExisting, grantPermissions, allowDowngrade, callback
+                        )
+                    }
                 } catch (e: Exception) {
                     throw Exception("[$groupIndex/${groups.size}] $packageName: ${e.message}", e)
                 }
             }
         } finally {
             // 解压产物若不回收，会永久占满 cacheDir/xapk_temp
-            XapkInstaller.cleanupTempFiles(extractedApks)
+            XapkInstaller.cleanupTempFiles(extracted.all)
         }
     }
 
@@ -720,6 +841,7 @@ object ShizukuInstallHelper {
     private fun installPackageGroupViaShell(
         context: Context,
         apks: List<File>,
+        dexMetadata: File?,
         replaceExisting: Boolean,
         grantPermissions: Boolean,
         allowDowngrade: Boolean,
@@ -755,6 +877,17 @@ object ShizukuInstallHelper {
             val writeOutput = executeCommandWithInput(context, writeCmd, apkFile)
             if (!writeOutput.contains("Success")) {
                 throw Exception(context.getString(R.string.install_failed, "${apkFile.name}: $writeOutput"))
+            }
+        }
+
+        // dex 元数据按同名写入会话，供系统在提交时作为 ART 元数据配对
+        if (dexMetadata != null) {
+            callback.onProgress("Writing dex metadata ${dexMetadata.name}...")
+            val dmWriteCmd = "pm install-write -S ${dexMetadata.length()} " +
+                "$sessionId ${dexMetadata.name} -"
+            val dmOutput = executeCommandWithInput(context, dmWriteCmd, dexMetadata)
+            if (!dmOutput.contains("Success")) {
+                throw Exception(context.getString(R.string.install_failed, "${dexMetadata.name}: $dmOutput"))
             }
         }
 

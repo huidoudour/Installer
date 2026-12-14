@@ -3,6 +3,7 @@ package dev.huidoudour.installer.auth
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.content.FileProvider
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.install.InstallCacheCleaner
@@ -136,19 +137,28 @@ object InstallDispatcher {
         val extracted = XapkInstaller.extractXapk(context, containerPath)
 
         when {
-            extracted.isEmpty() -> {
+            extracted.apks.isEmpty() -> {
                 callback.onError(context.getString(R.string.no_apk_found))
             }
 
-            extracted.size > 1 -> {
-                XapkInstaller.cleanupTempFiles(extracted)
+            extracted.apks.size > 1 -> {
+                XapkInstaller.cleanupTempFiles(extracted.all)
                 callback.onError(context.getString(R.string.container_needs_privilege))
             }
 
             else -> {
+                // 系统安装器不接受伴随的 dex 元数据（.dm），只能丢弃，
+                // 元数据只对 Shizuku / Dhizuku 的静默安装路径有意义
+                if (extracted.dexMetadata.isNotEmpty()) {
+                    Log.d(
+                        "InstallDispatcher",
+                        "System installer ignores ${extracted.dexMetadata.size} dex metadata file(s)"
+                    )
+                    extracted.dexMetadata.forEach { runCatching { it.delete() } }
+                }
                 // 解压产物位于 cacheDir 内，系统安装器读取期间保留，
                 // 下次启动或导入新安装包时由 InstallCacheCleaner 统一回收
-                installViaSystemInstaller(context, extracted.first().absolutePath, callback)
+                installViaSystemInstaller(context, extracted.apks.first().absolutePath, callback)
             }
         }
     }

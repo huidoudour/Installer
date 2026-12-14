@@ -519,12 +519,18 @@ object DhizukuInstallHelper {
         callback: InstallCallback
     ) {
         Thread {
-            var extractedApks: List<File>? = null
+            var extracted: XapkInstaller.ExtractedFiles? = null
             try {
                 callback.onProgress("Extracting XAPK...")
 
-                extractedApks = XapkInstaller.extractXapk(context, xapkPath)
-                callback.onProgress("Extraction complete, ${extractedApks.size} APKs found")
+                val bundle = XapkInstaller.extractXapk(context, xapkPath)
+                extracted = bundle
+                val dmSuffix = if (bundle.dexMetadata.isNotEmpty()) {
+                    ", ${bundle.dexMetadata.size} dex metadata file(s)"
+                } else {
+                    ""
+                }
+                callback.onProgress("Extraction complete, ${bundle.apks.size} APKs found$dmSuffix")
 
                 if (!Dhizuku.init(context.applicationContext)) {
                     throw Exception(context.getString(R.string.dhizuku_not_initialized))
@@ -556,7 +562,7 @@ object DhizukuInstallHelper {
                 }
 
                 // 2. 按包名分组：一个容器可能包含多个独立应用
-                val groups = PackageInfoHelper.groupByPackageName(context, extractedApks)
+                val groups = PackageInfoHelper.groupByPackageName(context, bundle.apks)
                 if (groups.size > 1) {
                     callback.onProgress("Container contains ${groups.size} packages, installing one by one...")
                 }
@@ -565,25 +571,43 @@ object DhizukuInstallHelper {
                 var groupIndex = 0
                 for ((packageName, apks) in groups) {
                     groupIndex++
+                    // 与 APK 同名的 dex 元数据（baselineProfile/<层级>/<apk>.dm）
+                    val dexMetadata = bundle.firstDexMetadataFor(apks)
+                    if (dexMetadata != null) {
+                        callback.onProgress("Dex metadata matched: ${dexMetadata.name}")
+                    }
                     try {
-                        installPackageGroup(
-                            context, packageInstaller, installerPackageName,
-                            apks, groupIndex, groups.size,
-                            replaceExisting, grantPermissions, allowDowngrade, callback
-                        )
+                        try {
+                            installPackageGroup(
+                                context, packageInstaller, installerPackageName,
+                                apks, dexMetadata, groupIndex, groups.size,
+                                replaceExisting, grantPermissions, allowDowngrade, callback
+                            )
+                        } catch (groupError: Exception) {
+                            // 元数据与 APK / ABI / DEX 校验值不兼容时退回不带元数据的会话
+                            if (dexMetadata == null) throw groupError
+                            callback.onProgress(
+                                "Install with dex metadata failed: ${groupError.message}; retrying without it"
+                            )
+                            installPackageGroup(
+                                context, packageInstaller, installerPackageName,
+                                apks, null, groupIndex, groups.size,
+                                replaceExisting, grantPermissions, allowDowngrade, callback
+                            )
+                        }
                     } catch (e: Exception) {
                         throw Exception("[$groupIndex/${groups.size}] $packageName: ${e.message}", e)
                     }
                 }
 
                 callback.onSuccess(
-                    context.getString(R.string.xapk_install_success_msg, extractedApks.size)
+                    context.getString(R.string.xapk_install_success_msg, bundle.apks.size)
                 )
 
             } catch (e: Exception) {
                 callback.onError(context.getString(R.string.xapk_install_exception, e.message))
             } finally {
-                extractedApks?.let { XapkInstaller.cleanupTempFiles(it) }
+                extracted?.let { XapkInstaller.cleanupTempFiles(it.all) }
             }
         }.start()
     }
@@ -600,6 +624,7 @@ object DhizukuInstallHelper {
         packageInstaller: PackageInstaller,
         installerPackageName: String,
         apks: List<File>,
+        dexMetadata: File?,
         groupIndex: Int,
         groupCount: Int,
         replaceExisting: Boolean,
@@ -628,7 +653,7 @@ object DhizukuInstallHelper {
         installFlagsField.isAccessible = true
         installFlagsField.setInt(params, flags)
 
-        params.setSize(apks.sumOf { it.length() })
+        params.setSize(apks.sumOf { it.length() } + (dexMetadata?.length() ?: 0L))
 
         // 设置安装者包名（API 34+）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -652,44 +677,59 @@ object DhizukuInstallHelper {
         val session = packageInstaller.openSession(sessionId)
         wrapSessionBinder(session)
 
-        // 写入该包的全部 APK
-        for ((index, apkFile) in apks.withIndex()) {
-            callback.onProgress("${label}[${index + 1}/${apks.size}] ${apkFile.name}")
-            session.openWrite(apkFile.name, 0, apkFile.length()).use { outputStream ->
-                FileInputStream(apkFile).use { input ->
-                    input.copyTo(outputStream)
+        try {
+            // 写入该包的全部 APK
+            for ((index, apkFile) in apks.withIndex()) {
+                callback.onProgress("${label}[${index + 1}/${apks.size}] ${apkFile.name}")
+                session.openWrite(apkFile.name, 0, apkFile.length()).use { outputStream ->
+                    FileInputStream(apkFile).use { input ->
+                        input.copyTo(outputStream)
+                    }
+                    session.fsync(outputStream)
                 }
-                session.fsync(outputStream)
             }
-        }
 
-        // 提交
-        callback.onProgress("${label}Submitting install...")
-        val receiver = LocalIntentReceiver()
-        session.commit(receiver.getIntentSender())
-
-        var resultIntent = receiver.getResult()
-        var status = resultIntent.getIntExtra(
-            PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
-        )
-
-        // 需要用户确认（如安装未知来源应用），启动确认界面后重新等待结果
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @Suppress("DEPRECATION")
-            val confirmIntent = resultIntent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
-            if (confirmIntent != null) {
-                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(confirmIntent)
-                resultIntent = receiver.getResult()
-                status = resultIntent.getIntExtra(
-                    PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
-                )
+            // dex 元数据必须在 APK 之后写入，系统按同名文件配对 ART 元数据
+            if (dexMetadata != null) {
+                callback.onProgress("${label}Writing dex metadata ${dexMetadata.name}...")
+                session.openWrite(dexMetadata.name, 0, dexMetadata.length()).use { outputStream ->
+                    FileInputStream(dexMetadata).use { input ->
+                        input.copyTo(outputStream)
+                    }
+                    session.fsync(outputStream)
+                }
             }
-        }
 
-        if (status != PackageInstaller.STATUS_SUCCESS) {
-            val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-            throw Exception(context.getString(R.string.install_failed_status, status, msg))
+            // 提交
+            callback.onProgress("${label}Submitting install...")
+            val receiver = LocalIntentReceiver()
+            session.commit(receiver.getIntentSender())
+
+            var resultIntent = receiver.getResult()
+            var status = resultIntent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
+            )
+
+            // 需要用户确认（如安装未知来源应用），启动确认界面后重新等待结果
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @Suppress("DEPRECATION")
+                val confirmIntent = resultIntent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
+                if (confirmIntent != null) {
+                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(confirmIntent)
+                    resultIntent = receiver.getResult()
+                    status = resultIntent.getIntExtra(
+                        PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
+                    )
+                }
+            }
+
+            if (status != PackageInstaller.STATUS_SUCCESS) {
+                val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                throw Exception(context.getString(R.string.install_failed_status, status, msg))
+            }
+        } finally {
+            runCatching { session.close() }
         }
     }
 }

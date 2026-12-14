@@ -7,6 +7,7 @@
 ### 安装器
  - 使用Shizuku授权安装
  - 使用Dhizuku授权安装
+ - 压缩包内与 APK 同名的 dex 元数据（`.dm`，如 `baselineProfile/0/<apk>.dm`）自动匹配并随安装会话提交
 
 > 个人修改版本授权器
 
