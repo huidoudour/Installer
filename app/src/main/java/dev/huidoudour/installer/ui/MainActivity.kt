@@ -26,11 +26,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,7 +95,6 @@ data class BottomNavItemData(
 )
 
 private enum class OverlayPage {
-    None,
     Advanced,
     Experimental,
     InstallFlags,
@@ -102,21 +104,36 @@ private enum class OverlayPage {
     InstallSettings,
 }
 
+/** 叠加页面栈的保存器：仅保存枚举名，恢复时忽略已不存在的页面。 */
+private val OverlayStackSaver = listSaver<MutableList<OverlayPage>, String>(
+    save = { stack -> stack.map { it.name } },
+    restore = { names ->
+        names.mapNotNull { name ->
+            OverlayPage.entries.firstOrNull { it.name == name }
+        }.toMutableStateList()
+    },
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
-    var overlayPage by rememberSaveable { mutableStateOf(OverlayPage.None) }
-    // 盖在下层页面上的遮罩强度（1 = 常态压暗，0 = 完全揭开）。由叠加页面在上报：
-    // 手势期间恒为 1，只有真正松手确认返回后才淡到 0。
-    var overlayScrim by rememberSaveable { mutableFloatStateOf(1f) }
+    // 叠加页面使用栈式管理：子页面压在父页面之上，返回时只需弹出栈顶，
+    // 父页面始终保留在下方，预测性返回会直接揭开父页面而不是底层设置页。
+    val overlayStack = rememberSaveable(saver = OverlayStackSaver) {
+        mutableStateListOf<OverlayPage>()
+    }
+    // 仅用于触发新页面的入场动画：入栈时自增，出栈时保持不变。
+    var overlayPushTick by remember { mutableIntStateOf(0) }
+    // 每层页面自己的遮罩强度（1 = 常态压暗，0 = 完全揭开），由该层 PredictiveBackPage 上报：
+    // 手势期间恒为 1，只有真正松手确认返回后才淡到 0。每一层只压暗它下方的那一层。
+    val overlayScrims = remember { mutableStateMapOf<OverlayPage, Float>() }
     val overlayEnterProgress = remember { Animatable(0f) }
 
-    LaunchedEffect(overlayPage) {
-        if (overlayPage != OverlayPage.None) {
-            overlayScrim = 1f
+    LaunchedEffect(overlayPushTick) {
+        if (overlayStack.isNotEmpty()) {
             overlayEnterProgress.snapTo(0f)
             overlayEnterProgress.animateTo(
                 targetValue = 1f,
@@ -127,6 +144,22 @@ fun MainScreen() {
             )
         } else {
             overlayEnterProgress.snapTo(0f)
+        }
+    }
+
+    // 入栈：只有真正打开新页面时才重放入场动画。重复点击同一个入口不再叠加页面。
+    val pushOverlay: (OverlayPage) -> Unit = { page ->
+        if (overlayStack.lastOrNull() != page) {
+            overlayScrims[page] = 1f
+            overlayStack.add(page)
+            overlayPushTick++
+        }
+    }
+
+    // 出栈：父页面已经完整显示在下方，不再触发放开动画，避免「先露出设置页再进入父页面」。
+    val popOverlay: () -> Unit = {
+        if (overlayStack.isNotEmpty()) {
+            overlayScrims.remove(overlayStack.removeAt(overlayStack.lastIndex))
         }
     }
 
@@ -202,22 +235,22 @@ fun MainScreen() {
                 composable(Screen.Settings.route) {
                     SettingsScreen(
                         onNavigateToMe = {
-                            overlayPage = OverlayPage.Me
+                            pushOverlay(OverlayPage.Me)
                         },
                         onNavigateToChangelog = {
-                            overlayPage = OverlayPage.Changelog
+                            pushOverlay(OverlayPage.Changelog)
                         },
                         onNavigateToLicenses = {
-                            overlayPage = OverlayPage.Licenses
+                            pushOverlay(OverlayPage.Licenses)
                         },
                         onNavigateToAdvanced = {
-                            overlayPage = OverlayPage.Advanced
+                            pushOverlay(OverlayPage.Advanced)
                         },
                         onNavigateToExperimental = {
-                            overlayPage = OverlayPage.Experimental
+                            pushOverlay(OverlayPage.Experimental)
                         },
                         onNavigateToInstallSettings = {
-                            overlayPage = OverlayPage.InstallSettings
+                            pushOverlay(OverlayPage.InstallSettings)
                         }
                     )
                 }
@@ -229,75 +262,84 @@ fun MainScreen() {
         // → 退到桌面。不会出现「先播放系统缩放预览、再退回安装页」的组合效果。
         // 叠加页面打开时不在此处拦截，由叠加页面自己的预测性返回接管：一次返回只关闭子页面。
 
-        if (overlayPage != OverlayPage.None) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        // 遮罩：进场时随 overlayEnterProgress 压暗；
-                        // 返回时由叠加页面自己上报 —— 手势期间恒为 1，确认返回后才淡到 0。
-                        alpha = 0.5f * overlayEnterProgress.value * overlayScrim.coerceIn(0f, 1f)
+        if (overlayStack.isNotEmpty()) {
+            // 逐层绘制：每一层先绘制自己的遮罩，再绘制页面。
+            // 这样遮罩压暗的始终是「紧邻下方」的那一层（主界面或父页面），
+            // 子页面预测性返回时父页面会带着同样的压暗效果被揭开。
+            overlayStack.forEachIndexed { index, page ->
+                val isTop = index == overlayStack.lastIndex
+                val enterProgress = if (isTop) overlayEnterProgress.value else 1f
+                val scrim = (overlayScrims[page] ?: 1f).coerceIn(0f, 1f)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // 进场时随入场进度压暗；返回时由该层自己上报 —— 手势期间恒为 1，
+                            // 只有真正松手确认返回后才淡到 0。
+                            alpha = 0.5f * enterProgress * scrim
+                        }
+                        .background(Color.Black)
+                )
+
+                val onScrimChange: (Float) -> Unit = { value ->
+                    overlayScrims[page] = value
+                }
+
+                when (page) {
+                    OverlayPage.Advanced -> AdvancedSettingsScreen(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    )
+
+                    OverlayPage.Experimental -> ExperimentalScreen(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay,
+                        onNavigateToInstallFlags = {
+                            pushOverlay(OverlayPage.InstallFlags)
+                        }
+                    )
+
+                    OverlayPage.InstallFlags -> InstallFlagsScreen(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    )
+
+                    OverlayPage.Me -> PredictiveBackPage(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    ) {
+                        MeScreen()
                     }
-                    .background(Color.Black)
-            )
 
-            when (overlayPage) {
-                OverlayPage.Advanced -> AdvancedSettingsScreen(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
-                )
-
-                OverlayPage.Experimental -> ExperimentalScreen(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None },
-                    onNavigateToInstallFlags = {
-                        overlayPage = OverlayPage.InstallFlags
+                    OverlayPage.Changelog -> PredictiveBackPage(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    ) { requestBack ->
+                        ChangelogScreen(onNavigateBack = requestBack)
                     }
-                )
 
-                // 安装参数定义：从实验功能页进入，返回时回到实验功能页。
-                // overlayPage 变化会重新触发 500ms 入场动画，子页面进出场动画不会丢失。
-                OverlayPage.InstallFlags -> InstallFlagsScreen(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.Experimental }
-                )
+                    OverlayPage.Licenses -> PredictiveBackPage(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    ) { requestBack ->
+                        LicensesScreen(onBack = requestBack)
+                    }
 
-                OverlayPage.Me -> PredictiveBackPage(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
-                ) {
-                    MeScreen()
+                    OverlayPage.InstallSettings -> PredictiveBackPage(
+                        enterProgress = enterProgress,
+                        onScrimChange = onScrimChange,
+                        onBack = popOverlay
+                    ) { requestBack ->
+                        InstallSettingsScreen(onBack = requestBack)
+                    }
                 }
-
-                OverlayPage.Changelog -> PredictiveBackPage(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
-                ) { requestBack ->
-                    ChangelogScreen(onNavigateBack = requestBack)
-                }
-
-                OverlayPage.Licenses -> PredictiveBackPage(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
-                ) { requestBack ->
-                    LicensesScreen(onBack = requestBack)
-                }
-
-                OverlayPage.InstallSettings -> PredictiveBackPage(
-                    enterProgress = overlayEnterProgress.value,
-                    onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
-                ) { requestBack ->
-                    InstallSettingsScreen(onBack = requestBack)
-                }
-
-                OverlayPage.None -> Unit
             }
         }
     }
