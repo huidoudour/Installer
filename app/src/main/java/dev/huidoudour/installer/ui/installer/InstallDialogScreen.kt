@@ -257,9 +257,11 @@ private fun InstallDialogContent(
                     }
 
                     // 分享进来的伴随 dex 元数据（.dm）：单 APK 才配对，
-                    // 写入同目录同名 .dm，由单 APK 安装路径带入安装会话
+                    // 写入同目录同名 .dm，由单 APK 安装路径带入安装会话；
+                    // 配对基准必须是分享来源的原始文件名（物化后的缓存名带时间戳）
                     if (dexMetadataUris.isNotEmpty() && XapkInstaller.isApkFile(filePath)) {
-                        attachSharedDexMetadata(context, filePath, dexMetadataUris)
+                        val sourceName = queryDisplayName(context, installUri)
+                        attachSharedDexMetadata(context, filePath, sourceName, dexMetadataUris)
                     }
 
                     // ZIP 内多个“独立 APK”：解压后逐个安装，不再按分包容器处理
@@ -1821,11 +1823,23 @@ private fun queryDisplayName(context: Context, uri: Uri): String? = try {
  * `.apk`）后的 stem 与 APK 名去扩展名相同（忽略大小写）。命中后拷贝为与 APK
  * 同名的 `<APK stem>.dm`，由单 APK 安装路径（同目录同名查找）带入安装会话。
  *
+ * @param apkSourceName 分享来源的原始 APK 文件名（物化后的缓存名带时间戳，
+ *   不能用作配对基准）
  * @return 是否成功附加
  */
-private fun attachSharedDexMetadata(context: Context, apkPath: String, dmUris: List<Uri>): Boolean {
+private fun attachSharedDexMetadata(
+    context: Context,
+    apkPath: String,
+    apkSourceName: String?,
+    dmUris: List<Uri>
+): Boolean {
     val apkFile = File(apkPath)
-    val apkStem = apkFile.nameWithoutExtension.lowercase()
+    // 优先用分享来源的原始文件名配对，取不到时回退到物化后的文件名
+    val sourceBaseName = apkSourceName
+        ?.substringAfterLast('/')
+        ?.takeIf { it.isNotBlank() }
+        ?: apkFile.name
+    val apkStem = sourceBaseName.substringBeforeLast('.', sourceBaseName).lowercase()
     val logManager = LogManager.getInstance()
 
     for (uri in dmUris) {
@@ -1853,14 +1867,14 @@ private fun attachSharedDexMetadata(context: Context, apkPath: String, dmUris: L
             false
         }
     }
-    logManager.addLog("No shared dex metadata matches ${apkFile.name}", "External install")
+    logManager.addLog("No shared dex metadata matches $sourceBaseName", "External install")
     return false
 }
 
 /** `.dm` 文件名对应的 APK stem（去 `.dm`、去可选 `.apk`，统一小写）；非 `.dm` 返回 null。 */
 private fun dexMetadataStemOf(fileName: String?): String? {
     if (fileName == null) return null
-    val lower = fileName.lowercase()
+    val lower = fileName.substringAfterLast('/').lowercase()
     if (!lower.endsWith(".dm")) return null
     return lower.dropLast(3).removeSuffix(".apk")
 }

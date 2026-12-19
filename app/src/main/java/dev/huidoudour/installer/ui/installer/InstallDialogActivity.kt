@@ -130,6 +130,13 @@ class InstallDialogActivity : AppCompatActivity() {
         if (uris.isEmpty()) return InstallRequest(null, emptyList())
 
         val names = uris.associateWith { getFileNameFromUri(it) }
+        logInstall(
+            "Install intent: action=${intent.action}, type=${intent.type}, files=" +
+                uris.joinToString { uri ->
+                    val name = names[uri] ?: "?"
+                    "$name (${contentResolver.getType(uri) ?: "?"})"
+                }
+        )
         val dexMetadataUris = uris.filter { uri ->
             names[uri]?.endsWith(".dm", ignoreCase = true) == true
         }
@@ -244,19 +251,20 @@ class InstallDialogActivity : AppCompatActivity() {
             when (uri.scheme) {
                 "file" -> uri.lastPathSegment
                 "content" -> {
+                    // provider 不返回 DISPLAY_NAME 时回退到 URI 末段（如 .../foo.dm）
                     contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                         if (cursor.moveToFirst()) {
                             val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                             if (nameIndex >= 0) cursor.getString(nameIndex) else null
                         } else null
-                    }
+                    } ?: uri.lastPathSegment?.substringAfterLast('/')
                 }
                 else -> uri.lastPathSegment
             }
         } catch (e: Exception) {
             Log.e("InstallDialog", "Failed to get file name from URI", e)
             logInstall("Failed to read installation file name: ${e.message}")
-            null
+            uri.lastPathSegment?.substringAfterLast('/')
         }
     }
 
