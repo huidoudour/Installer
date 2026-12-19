@@ -90,10 +90,26 @@ object DhizukuInstallHelper {
                     }
                 }
 
+                // 同目录存在同名 dex 元数据（.dm）时一并带上，与 Shizuku 单 APK 路径一致
+                val dexMetadata = apkFile.absoluteFile.parentFile
+                    ?.let { File(it, apkFile.nameWithoutExtension + ".dm") }
+                    ?.takeIf { it.isFile }
+
                 // 主方案：通过 IBinder 包装直接使用 PackageInstaller.Session API
-                installViaPackageInstaller(
-                    context, apkFile, replaceExisting, grantPermissions, allowDowngrade, callback
-                )
+                try {
+                    installViaPackageInstaller(
+                        context, apkFile, dexMetadata, replaceExisting, grantPermissions, allowDowngrade, callback
+                    )
+                } catch (dmError: Exception) {
+                    // 元数据与 APK / ABI / DEX 校验值不兼容时退回不带元数据的会话
+                    if (dexMetadata == null) throw dmError
+                    callback.onProgress(
+                        "Install with dex metadata failed: ${dmError.message}; retrying without it"
+                    )
+                    installViaPackageInstaller(
+                        context, apkFile, null, replaceExisting, grantPermissions, allowDowngrade, callback
+                    )
+                }
             } catch (binderError: Exception) {
                 // 回退方案：shell 命令（带 -i 参数修复华为 NPE）
                 Log.w("DhizukuInstallHelper",
@@ -121,6 +137,7 @@ object DhizukuInstallHelper {
     private fun installViaPackageInstaller(
         context: Context,
         apkFile: File,
+        dexMetadata: File?,
         replaceExisting: Boolean,
         grantPermissions: Boolean,
         allowDowngrade: Boolean,
@@ -193,8 +210,8 @@ object DhizukuInstallHelper {
         // 设置请求者 UID（originating Uid）
         applyRequesterUid(context, params, callback)
 
-        // 设置 APK 大小
-        params.setSize(apkFile.length())
+        // 设置 APK 大小（含随会话提交的 dex 元数据）
+        params.setSize(apkFile.length() + (dexMetadata?.length() ?: 0L))
 
         callback.onProgress("Creating install session via Binder...")
 
@@ -213,6 +230,17 @@ object DhizukuInstallHelper {
                 input.copyTo(outputStream)
             }
             session.fsync(outputStream)
+        }
+
+        // dex 元数据必须在 APK 之后写入，会话内以 base.dm 与 base.apk 同名配对
+        if (dexMetadata != null) {
+            callback.onProgress("Writing dex metadata ${dexMetadata.name}...")
+            session.openWrite("base.dm", 0, dexMetadata.length()).use { outputStream ->
+                FileInputStream(dexMetadata).use { input ->
+                    input.copyTo(outputStream)
+                }
+                session.fsync(outputStream)
+            }
         }
 
         // 8. 提交安装

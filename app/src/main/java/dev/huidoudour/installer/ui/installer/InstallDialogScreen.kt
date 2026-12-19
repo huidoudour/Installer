@@ -161,7 +161,9 @@ data class MultiApkItem(
 fun InstallDialog(
     installUri: Uri?,
     onDismiss: () -> Unit,
-    onOpenApp: (String) -> Unit = {}
+    onOpenApp: (String) -> Unit = {},
+    // 多选分享（APK + 同名 .dm）时随主文件传入的伴随 dex 元数据 URI
+    dexMetadataUris: List<Uri> = emptyList()
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -171,7 +173,8 @@ fun InstallDialog(
             InstallDialogContent(
                 installUri = installUri,
                 onDismiss = onDismiss,
-                onOpenApp = onOpenApp
+                onOpenApp = onOpenApp,
+                dexMetadataUris = dexMetadataUris
             )
         },
         confirmButton = {},
@@ -186,7 +189,8 @@ fun InstallDialog(
 private fun InstallDialogContent(
     installUri: Uri?,
     onDismiss: () -> Unit,
-    onOpenApp: (String) -> Unit = {}
+    onOpenApp: (String) -> Unit = {},
+    dexMetadataUris: List<Uri> = emptyList()
 ) {
     val context = LocalContext.current
     val logManager = LogManager.getInstance()
@@ -214,13 +218,18 @@ private fun InstallDialogContent(
     var showSignatureDialog by remember { mutableStateOf(false) }
 
     // 从 APK 解析信息
-    LaunchedEffect(installUri) {
+    LaunchedEffect(installUri, dexMetadataUris) {
         if (installUri != null) {
             withContext(Dispatchers.IO) {
                 try {
                     logManager.addLog("Preparing external install file: $installUri", "External install")
-                    // 只物化一次文件：APK 信息解析与签名校验共用同一份缓存文件
-                    val filePath = getFilePathFromUri(context, installUri)
+                    // 只物化一次文件：APK 信息解析与签名校验共用同一份缓存文件；
+                    // 带伴随 .dm 时必须复制进缓存目录，避免往原始目录写入元数据文件
+                    val filePath = getFilePathFromUri(
+                        context,
+                        installUri,
+                        forceCopy = dexMetadataUris.isNotEmpty()
+                    )
                     if (filePath == null) {
                         Log.e("InstallDialog", "Failed to materialize install file")
                         logManager.addLog("Failed to prepare external install file", "External install")
@@ -245,6 +254,12 @@ private fun InstallDialogContent(
                             onDismiss()
                         }
                         return@withContext
+                    }
+
+                    // 分享进来的伴随 dex 元数据（.dm）：单 APK 才配对，
+                    // 写入同目录同名 .dm，由单 APK 安装路径带入安装会话
+                    if (dexMetadataUris.isNotEmpty() && XapkInstaller.isApkFile(filePath)) {
+                        attachSharedDexMetadata(context, filePath, dexMetadataUris)
                     }
 
                     // ZIP 内多个“独立 APK”：解压后逐个安装，不再按分包容器处理
@@ -1742,14 +1757,15 @@ private fun computeDialogSignature(
  *
  * content:// 等非 file 协议会复制到缓存目录，并**保留原始扩展名**——
  * 扩展名参与 XAPK/APKS 判定，丢失后会被误当作普通 APK 处理。
+ * [forceCopy] 为 true 时即使 file:// 也复制到缓存，避免往原始目录写入伴随文件。
  */
-private fun getFilePathFromUri(context: Context, uri: Uri?): String? {
+private fun getFilePathFromUri(context: Context, uri: Uri?, forceCopy: Boolean = false): String? {
     if (uri == null) {
         LogManager.getInstance().addLog("Cannot prepare file: URI is null", "External install")
         return null
     }
     return try {
-        if (uri.scheme == "file") {
+        if (uri.scheme == "file" && !forceCopy) {
             LogManager.getInstance().addLog("Using installation file directly: ${uri.path}", "External install")
             return uri.path
         }
@@ -1797,6 +1813,57 @@ private fun queryDisplayName(context: Context, uri: Uri): String? = try {
 } catch (_: Exception) {
     null
 } ?: uri.lastPathSegment
+
+/**
+ * 把分享进来的 dex 元数据（`.dm`）附加到已物化的 APK 旁。
+ *
+ * 配对规则与 [XapkInstaller] 的容器路径一致：`.dm` 文件名去掉后缀（及可选
+ * `.apk`）后的 stem 与 APK 名去扩展名相同（忽略大小写）。命中后拷贝为与 APK
+ * 同名的 `<APK stem>.dm`，由单 APK 安装路径（同目录同名查找）带入安装会话。
+ *
+ * @return 是否成功附加
+ */
+private fun attachSharedDexMetadata(context: Context, apkPath: String, dmUris: List<Uri>): Boolean {
+    val apkFile = File(apkPath)
+    val apkStem = apkFile.nameWithoutExtension.lowercase()
+    val logManager = LogManager.getInstance()
+
+    for (uri in dmUris) {
+        val displayName = queryDisplayName(context, uri)
+        if (dexMetadataStemOf(displayName) != apkStem) continue
+        val target = File(apkFile.parentFile, "${apkFile.nameWithoutExtension}.dm")
+        return try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+                true
+            } ?: false
+            if (copied) {
+                logManager.addLog(
+                    "Dex metadata attached: $displayName -> ${target.name}",
+                    "External install"
+                )
+            } else {
+                target.delete()
+            }
+            copied
+        } catch (e: Exception) {
+            Log.e("InstallDialog", "Failed to attach shared dex metadata", e)
+            logManager.addLog("Failed to attach dex metadata: ${e.message}", "External install")
+            target.delete()
+            false
+        }
+    }
+    logManager.addLog("No shared dex metadata matches ${apkFile.name}", "External install")
+    return false
+}
+
+/** `.dm` 文件名对应的 APK stem（去 `.dm`、去可选 `.apk`，统一小写）；非 `.dm` 返回 null。 */
+private fun dexMetadataStemOf(fileName: String?): String? {
+    if (fileName == null) return null
+    val lower = fileName.lowercase()
+    if (!lower.endsWith(".dm")) return null
+    return lower.dropLast(3).removeSuffix(".apk")
+}
 
 /**
  * 显示名没有扩展名时（例如 FileProvider 只给出 `file`），按 MIME 推断后缀，

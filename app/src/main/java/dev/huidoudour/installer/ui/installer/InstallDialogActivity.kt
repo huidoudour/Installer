@@ -31,6 +31,8 @@ class InstallDialogActivity : AppCompatActivity() {
     // 使用 Compose 快照状态：对话框已打开时收到新的安装请求可直接切换数据源，
     // 由 key(installUri) 重建界面重新解析应用信息
     private var installUri by mutableStateOf<Uri?>(null)
+    // 多选分享（APK + 同名 .dm）时随主文件一起传入的伴随 dex 元数据 URI
+    private var dexMetadataUris by mutableStateOf<List<Uri>>(emptyList())
     private val logManager = LogManager.getInstance()
 
     private fun logInstall(message: String) {
@@ -68,8 +70,11 @@ class InstallDialogActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // 获取并验证安装 URI
-        installUri = resolveInstallUri(intent)
-        logInstall("Received external install request: $installUri")
+        val request = resolveInstallRequest(intent)
+        installUri = request.installUri
+        dexMetadataUris = request.dexMetadataUris
+        val dmSuffix = if (dexMetadataUris.isEmpty()) "" else ", ${dexMetadataUris.size} dex metadata file(s)"
+        logInstall("Received external install request: $installUri$dmSuffix")
         val errorResId = validateInstallUri(installUri)
 
         if (errorResId != 0) {
@@ -84,7 +89,7 @@ class InstallDialogActivity : AppCompatActivity() {
         setContent {
             AppTheme {
                 if (installUri != null) {
-                    key(installUri) {
+                    key(installUri, dexMetadataUris) {
                         InstallDialog(
                             installUri = installUri,
                             onDismiss = {
@@ -94,7 +99,8 @@ class InstallDialogActivity : AppCompatActivity() {
                             onOpenApp = { packageName ->
                                 // 使用 Shizuku Shell 启动应用，绕过系统链式启动拦截
                                 launchAppViaShizuku(packageName)
-                            }
+                            },
+                            dexMetadataUris = dexMetadataUris
                         )
                     }
                 } else {
@@ -105,25 +111,78 @@ class InstallDialogActivity : AppCompatActivity() {
         }
     }
 
+    /** 外部安装请求：主安装文件 URI + 随分享附带的 dex 元数据（`.dm`）URI 列表。 */
+    private data class InstallRequest(
+        val installUri: Uri?,
+        val dexMetadataUris: List<Uri>
+    )
+
     /**
-     * 从启动 Intent 中提取安装文件 URI。
+     * 解析启动 Intent，分离出主安装文件与伴随的 `.dm` 元数据。
      *
-     * FileManager 等来源可能通过 `data`、`EXTRA_STREAM` 或 `ClipData` 传递文件，
-     * 三种方式都兼容，避免带 zip 的分享请求被丢掉。
+     * FileManager 等来源可能通过 `data`、`EXTRA_STREAM`（单文件 Uri 或多文件
+     * ArrayList）或 `ClipData` 传递文件，三种方式都兼容；多选分享 APK 与同名
+     * `.dm` 时自动把 `.dm` 归为伴随元数据，主 URI 只保留可安装文件。
      */
-    private fun resolveInstallUri(intent: Intent?): Uri? {
-        if (intent == null) return null
+    private fun resolveInstallRequest(intent: Intent?): InstallRequest {
+        if (intent == null) return InstallRequest(null, emptyList())
+        val uris = collectUris(intent)
+        if (uris.isEmpty()) return InstallRequest(null, emptyList())
 
-        intent.data?.let { return it }
+        val names = uris.associateWith { getFileNameFromUri(it) }
+        val dexMetadataUris = uris.filter { uri ->
+            names[uri]?.endsWith(".dm", ignoreCase = true) == true
+        }
+        val installUri = pickPrimaryUri(uris, names, dexMetadataUris)
+        return InstallRequest(
+            installUri = installUri,
+            dexMetadataUris = dexMetadataUris.filter { it != installUri }
+        )
+    }
 
+    /** 收集 Intent 中携带的全部文件 URI（去重并保持顺序）。 */
+    private fun collectUris(intent: Intent): List<Uri> {
+        val result = LinkedHashSet<Uri>()
+        intent.data?.let { result.add(it) }
         intent.clipData?.let { clip ->
-            if (clip.itemCount > 0) {
-                clip.getItemAt(0).uri?.let { return it }
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { result.add(it) }
             }
         }
-
+        // EXTRA_STREAM 可能是单文件 Uri，也可能是多选分享的 ArrayList<Uri>
         @Suppress("DEPRECATION")
-        return intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        val stream = intent.extras?.get(Intent.EXTRA_STREAM)
+        when (stream) {
+            is Uri -> result.add(stream)
+            is Collection<*> -> stream.forEach { (it as? Uri)?.let(result::add) }
+            is Array<*> -> stream.forEach { (it as? Uri)?.let(result::add) }
+        }
+        return result.toList()
+    }
+
+    /**
+     * 从多个分享文件中挑选主安装文件：优先 `.apk`，其次其他受支持扩展名，
+     * 再次受支持 MIME 的非 `.dm` 文件；都识别不了时退回第一个 URI 走常规报错流程。
+     */
+    private fun pickPrimaryUri(
+        uris: List<Uri>,
+        names: Map<Uri, String?>,
+        dexMetadataUris: List<Uri>
+    ): Uri? {
+        fun extensionOf(uri: Uri): String? =
+            names[uri]?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() }
+
+        return uris.firstOrNull { extensionOf(it) == "apk" }
+            ?: uris.firstOrNull { uri ->
+                val ext = extensionOf(uri)
+                ext != null && ext != "dm" && supportedExtensions.contains(ext)
+            }
+            ?: uris.firstOrNull { uri ->
+                uri !in dexMetadataUris && contentResolver.getType(uri)?.let { mime ->
+                    supportedMimeTypes.any { it.equals(mime, ignoreCase = true) }
+                } == true
+            }
+            ?: uris.firstOrNull()
     }
 
     /**
@@ -320,9 +379,11 @@ class InstallDialogActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val newUri = resolveInstallUri(intent)
-        logInstall("Received updated external install request: $newUri")
-        if (newUri == null || newUri == installUri) return
+        val request = resolveInstallRequest(intent)
+        val newUri = request.installUri
+        val dmSuffix = if (request.dexMetadataUris.isEmpty()) "" else ", ${request.dexMetadataUris.size} dex metadata file(s)"
+        logInstall("Received updated external install request: $newUri$dmSuffix")
+        if (newUri == null || (newUri == installUri && request.dexMetadataUris == dexMetadataUris)) return
 
         // 对话框已打开时又收到新的安装请求：校验通过后切换数据源，
         // 由 key(installUri) 重建界面并重新解析应用信息
@@ -335,5 +396,6 @@ class InstallDialogActivity : AppCompatActivity() {
         }
 
         installUri = newUri
+        dexMetadataUris = request.dexMetadataUris
     }
 }
