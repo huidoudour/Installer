@@ -1,431 +1,335 @@
-package bin.mt.file.content;
+package bin.mt.file.content
 
-import android.content.Context;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.ProviderInfo;
-import android.database.Cursor;
-import android.database.MatrixCursor;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
-import android.os.CancellationSignal;
-import android.os.ParcelFileDescriptor;
-import android.provider.DocumentsContract.Document;
-import android.provider.DocumentsContract.Root;
-import android.provider.DocumentsProvider;
-import android.system.ErrnoException;
-import android.system.Os;
-import android.system.StructStat;
-import android.util.Log;
-import android.webkit.MimeTypeMap;
+import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract.Document
+import android.provider.DocumentsContract.Root
+import android.provider.DocumentsProvider
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
+import android.webkit.MimeTypeMap
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.util.List;
+class MTDataFilesProvider : DocumentsProvider() {
 
-public class MTDataFilesProvider extends DocumentsProvider {
-    private static final String TAG = "MTDataFilesProvider";
+    private lateinit var packageName: String
+    private lateinit var dataDir: File
+    private var userDeDataDir: File? = null
+    private var androidDataDir: File? = null
+    private var androidObbDir: File? = null
 
-    public static final String COLUMN_MT_EXTRAS = "mt_extras";
-    public static final String COLUMN_MT_PATH = "mt_path";
-    public static final String METHOD_SET_LAST_MODIFIED = "mt:setLastModified";
-    public static final String METHOD_SET_PERMISSIONS = "mt:setPermissions";
-    public static final String METHOD_CREATE_SYMLINK = "mt:createSymlink";
-
-    private static final String[] DEFAULT_ROOT_PROJECTION = new String[]{
-            Root.COLUMN_ROOT_ID,
-            Root.COLUMN_MIME_TYPES,
-            Root.COLUMN_FLAGS,
-            Root.COLUMN_ICON,
-            Root.COLUMN_TITLE,
-            Root.COLUMN_SUMMARY,
-            Root.COLUMN_DOCUMENT_ID
-    };
-
-    private static final String[] DEFAULT_DOCUMENT_PROJECTION = new String[]{
-            Document.COLUMN_DOCUMENT_ID,
-            Document.COLUMN_MIME_TYPE,
-            Document.COLUMN_DISPLAY_NAME,
-            Document.COLUMN_LAST_MODIFIED,
-            Document.COLUMN_FLAGS,
-            Document.COLUMN_SIZE,
-            COLUMN_MT_EXTRAS,
-    };
-
-    private String packageName;
-    private File dataDir;
-    private File userDeDataDir;
-    private File androidDataDir;
-    private File androidObbDir;
-
-    /**
-     * @noinspection ALL
-     */
-    @Override
-    public void attachInfo(Context context, ProviderInfo info) {
-        super.attachInfo(context, info);
-        packageName = context.getPackageName();
-        dataDir = context.getFilesDir().getParentFile();
-        String dataDirPath = dataDir.getPath();
+    override fun attachInfo(context: Context, info: ProviderInfo) {
+        super.attachInfo(context, info)
+        packageName = context.packageName
+        dataDir = context.filesDir.parentFile!!
+        val dataDirPath = dataDir.path
         if (dataDirPath.startsWith("/data/user/")) {
-            userDeDataDir = new File("/data/user_de/" + dataDirPath.substring(11));
+            userDeDataDir = File("/data/user_de/" + dataDirPath.substring(11))
         }
-        File externalFilesDir = context.getExternalFilesDir(null);
+        val externalFilesDir = context.getExternalFilesDir(null)
         if (externalFilesDir != null) {
-            androidDataDir = externalFilesDir.getParentFile();
+            androidDataDir = externalFilesDir.parentFile
         }
-        androidObbDir = context.getObbDir();
+        androidObbDir = context.obbDir
     }
 
     /**
      * 返回null表示在根目录
      */
-    private File getFileForDocId(String docId) throws FileNotFoundException {
-        return getFileForDocId(docId, true);
-    }
+    @Throws(FileNotFoundException::class)
+    private fun getFileForDocId(docId: String): File? = getFileForDocId(docId, true)
 
     /**
      * 返回null表示在根目录
      */
-    private File getFileForDocId(String docId, boolean checkExists) throws FileNotFoundException {
-        String filename = docId;
+    @Throws(FileNotFoundException::class)
+    private fun getFileForDocId(docId: String, checkExists: Boolean): File? {
+        var filename = docId
         if (filename.startsWith(packageName)) {
-            filename = filename.substring(packageName.length());
+            filename = filename.substring(packageName.length)
         } else {
-            throw new FileNotFoundException(docId + " not found");
+            throw FileNotFoundException("$docId not found")
         }
         if (filename.startsWith("/")) {
-            filename = filename.substring(1);
+            filename = filename.substring(1)
         }
         if (filename.isEmpty()) {
-            return null;
+            return null
         }
-        final File f = resolveFile(filename);
-        if (f == null) {
-            throw new FileNotFoundException(docId + " not found");
-        }
+        val f = resolveFile(filename) ?: throw FileNotFoundException("$docId not found")
         if (checkExists) {
             try {
-                Os.lstat(f.getPath()); // 不能用File.exists: 如果file是个link，且目标无法访问，则exists返回false
-            } catch (Exception e) {
-                throw new FileNotFoundException(docId + " not found");
+                // 不能用File.exists: 如果file是个link，且目标无法访问，则exists返回false
+                Os.lstat(f.path)
+            } catch (_: Exception) {
+                throw FileNotFoundException("$docId not found")
             }
         }
-        return f;
+        return f
     }
 
     /**
      * 根据去掉包名前缀后的相对路径文件名，解析出对应的根目录 File。
      * 返回 null 表示无法匹配已知的根类型。
      */
-    private File resolveFile(String filename) {
-        String type;
-        String subPath;
-        int i = filename.indexOf('/');
+    private fun resolveFile(filename: String): File? {
+        val i = filename.indexOf('/')
+        val type: String
+        val subPath: String
         if (i == -1) {
-            type = filename;
-            subPath = "";
+            type = filename
+            subPath = ""
         } else {
-            type = filename.substring(0, i);
-            subPath = filename.substring(i + 1);
+            type = filename.substring(0, i)
+            subPath = filename.substring(i + 1)
         }
-        if (type.equalsIgnoreCase("data")) {
-            return new File(dataDir, subPath);
-        } else if (type.equalsIgnoreCase("android_data") && androidDataDir != null) {
-            return new File(androidDataDir, subPath);
-        } else if (type.equalsIgnoreCase("android_obb") && androidObbDir != null) {
-            return new File(androidObbDir, subPath);
-        } else if (type.equalsIgnoreCase("user_de_data") && userDeDataDir != null) {
-            return new File(userDeDataDir, subPath);
+        return when {
+            type.equals("data", ignoreCase = true) -> File(dataDir, subPath)
+            type.equals("android_data", ignoreCase = true) && androidDataDir != null ->
+                File(androidDataDir, subPath)
+            type.equals("android_obb", ignoreCase = true) && androidObbDir != null ->
+                File(androidObbDir, subPath)
+            type.equals("user_de_data", ignoreCase = true) && userDeDataDir != null ->
+                File(userDeDataDir, subPath)
+            else -> null
         }
-        return null;
     }
 
-    @Override
-    public Cursor queryRoots(String[] projection) {
-        final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_ROOT_PROJECTION);
-        final Context context = getContext();
-        if (context == null) {
-            return result;
-        }
-        final ApplicationInfo applicationInfo = context.getApplicationInfo();
-        final String applicationName = applicationInfo.loadLabel(context.getPackageManager()).toString();
-        final MatrixCursor.RowBuilder row = result.newRow();
-        row.add(Root.COLUMN_ROOT_ID, packageName);
-        row.add(Root.COLUMN_DOCUMENT_ID, packageName);
-        row.add(Root.COLUMN_SUMMARY, packageName);
-        row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD);
-        row.add(Root.COLUMN_TITLE, applicationName);
-        row.add(Root.COLUMN_MIME_TYPES, "*/*");
-        row.add(Root.COLUMN_ICON, applicationInfo.icon);
-        return result;
+    override fun queryRoots(projection: Array<String>?): Cursor {
+        val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
+        val context = context ?: return result
+        val applicationInfo = context.applicationInfo
+        val applicationName = applicationInfo.loadLabel(context.packageManager).toString()
+        val row = result.newRow()
+        row.add(Root.COLUMN_ROOT_ID, packageName)
+        row.add(Root.COLUMN_DOCUMENT_ID, packageName)
+        row.add(Root.COLUMN_SUMMARY, packageName)
+        row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD)
+        row.add(Root.COLUMN_TITLE, applicationName)
+        row.add(Root.COLUMN_MIME_TYPES, "*/*")
+        row.add(Root.COLUMN_ICON, applicationInfo.icon)
+        return result
     }
 
-    @Override
-    public Cursor queryDocument(String documentId, String[] projection) throws FileNotFoundException {
-        final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
-        includeFile(result, documentId, null);
-        return result;
+    @Throws(FileNotFoundException::class)
+    override fun queryDocument(documentId: String, projection: Array<String>?): Cursor {
+        val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
+        includeFile(result, documentId, null)
+        return result
     }
 
-    @Override
-    public Cursor queryChildDocuments(String parentDocumentId, String[] projection, String sortOrder) throws FileNotFoundException {
-        if (parentDocumentId.endsWith("/")) {
-            parentDocumentId = parentDocumentId.substring(0, parentDocumentId.length() - 1);
+    @Throws(FileNotFoundException::class)
+    override fun queryChildDocuments(
+        parentDocumentId: String,
+        projection: Array<String>?,
+        sortOrder: String?,
+    ): Cursor {
+        val parentId = if (parentDocumentId.endsWith("/")) {
+            parentDocumentId.substring(0, parentDocumentId.length - 1)
+        } else {
+            parentDocumentId
         }
-        final MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_DOCUMENT_PROJECTION);
-        final File parent = getFileForDocId(parentDocumentId);
+        val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
+        val parent = getFileForDocId(parentId)
         if (parent == null) {
-            includeFile(result, parentDocumentId + "/data", dataDir);
-            if (androidDataDir != null && androidDataDir.exists()) {
-                includeFile(result, parentDocumentId + "/android_data", androidDataDir);
+            includeFile(result, "$parentId/data", dataDir)
+            val androidData = androidDataDir
+            if (androidData != null && androidData.exists()) {
+                includeFile(result, "$parentId/android_data", androidData)
             }
-            if (androidObbDir != null && androidObbDir.exists()) {
-                includeFile(result, parentDocumentId + "/android_obb", androidObbDir);
+            val androidObb = androidObbDir
+            if (androidObb != null && androidObb.exists()) {
+                includeFile(result, "$parentId/android_obb", androidObb)
             }
-            if (userDeDataDir != null && userDeDataDir.exists()) {
-                includeFile(result, parentDocumentId + "/user_de_data", userDeDataDir);
+            val userDeData = userDeDataDir
+            if (userDeData != null && userDeData.exists()) {
+                includeFile(result, "$parentId/user_de_data", userDeData)
             }
         } else {
-            File[] files = parent.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    includeFile(result, parentDocumentId + "/" + file.getName(), file);
-                }
+            parent.listFiles()?.forEach { file ->
+                includeFile(result, "$parentId/" + file.name, file)
             }
         }
-        return result;
+        return result
     }
 
-    @Override
-    public ParcelFileDescriptor openDocument(final String documentId, String mode, CancellationSignal signal) throws FileNotFoundException {
-        final File file = getFileForDocId(documentId, false);
-        if (file == null) {
-            throw new FileNotFoundException(documentId + " not found");
-        }
-        final int fileMode = parseFileMode(mode);
-        return ParcelFileDescriptor.open(file, fileMode);
+    @Throws(FileNotFoundException::class)
+    override fun openDocument(
+        documentId: String,
+        mode: String,
+        signal: CancellationSignal?,
+    ): ParcelFileDescriptor {
+        val file = getFileForDocId(documentId, false)
+            ?: throw FileNotFoundException("$documentId not found")
+        return ParcelFileDescriptor.open(file, parseFileMode(mode))
     }
 
-    private static int parseFileMode(String mode) {
-        return switch (mode) {
-            case "r" -> ParcelFileDescriptor.MODE_READ_ONLY;
-            case "w", "wt" -> ParcelFileDescriptor.MODE_WRITE_ONLY
-                    | ParcelFileDescriptor.MODE_CREATE
-                    | ParcelFileDescriptor.MODE_TRUNCATE;
-            case "wa" -> ParcelFileDescriptor.MODE_WRITE_ONLY
-                    | ParcelFileDescriptor.MODE_CREATE
-                    | ParcelFileDescriptor.MODE_APPEND;
-            case "rw" -> ParcelFileDescriptor.MODE_READ_WRITE
-                    | ParcelFileDescriptor.MODE_CREATE;
-            case "rwt" -> ParcelFileDescriptor.MODE_READ_WRITE
-                    | ParcelFileDescriptor.MODE_CREATE
-                    | ParcelFileDescriptor.MODE_TRUNCATE;
-            default -> throw new IllegalArgumentException("Invalid mode: " + mode);
-        };
-    }
+    override fun onCreate(): Boolean = true
 
-    @Override
-    public boolean onCreate() {
-        return true;
-    }
-
-    @Override
-    public String createDocument(String parentDocumentId, String mimeType, String displayName) throws FileNotFoundException {
-        File parent = getFileForDocId(parentDocumentId);
+    @Throws(FileNotFoundException::class)
+    override fun createDocument(
+        parentDocumentId: String,
+        mimeType: String,
+        displayName: String,
+    ): String {
+        val parent = getFileForDocId(parentDocumentId)
         if (parent != null) {
-            File newFile = new File(parent, displayName);
-            int noConflictId = 2;
+            var newFile = File(parent, displayName)
+            var noConflictId = 2
             while (newFile.exists()) {
-                newFile = new File(parent, displayName + " (" + noConflictId++ + ")");
+                newFile = File(parent, "$displayName (${noConflictId++})")
             }
             try {
-                boolean succeeded;
-                if (Document.MIME_TYPE_DIR.equals(mimeType)) {
-                    succeeded = newFile.mkdir();
+                val succeeded = if (Document.MIME_TYPE_DIR == mimeType) {
+                    newFile.mkdir()
                 } else {
-                    succeeded = newFile.createNewFile();
+                    newFile.createNewFile()
                 }
                 if (succeeded) {
-                    return parentDocumentId.endsWith("/") ? parentDocumentId + newFile.getName() : parentDocumentId + "/" + newFile.getName();
+                    return if (parentDocumentId.endsWith("/")) {
+                        parentDocumentId + newFile.name
+                    } else {
+                        parentDocumentId + "/" + newFile.name
+                    }
                 }
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to create document in " + parentDocumentId + " with name " + displayName, e);
+            } catch (e: IOException) {
+                Log.e(TAG, "Failed to create document in $parentDocumentId with name $displayName", e)
             }
         }
-        throw new FileNotFoundException("Failed to create document in " + parentDocumentId + " with name " + displayName);
+        throw FileNotFoundException("Failed to create document in $parentDocumentId with name $displayName")
     }
 
-    @Override
-    public void deleteDocument(String documentId) throws FileNotFoundException {
-        File file = getFileForDocId(documentId);
+    @Throws(FileNotFoundException::class)
+    override fun deleteDocument(documentId: String) {
+        val file = getFileForDocId(documentId)
         if (file == null || !deleteFile(file)) {
-            throw new FileNotFoundException("Failed to delete document " + documentId);
+            throw FileNotFoundException("Failed to delete document $documentId")
         }
     }
 
-    private static boolean deleteFile(File file) {
-        if (file.isDirectory() && !isSymbolicLink(file)) {
-            File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    if (deleteFile(child)) continue;
-                    return false;
-                }
-            }
-        }
-        return file.delete();
+    @Throws(FileNotFoundException::class)
+    override fun removeDocument(documentId: String, parentDocumentId: String?) {
+        deleteDocument(documentId)
     }
 
-    private static boolean isSymbolicLink(File file) {
-        try {
-            StructStat stat = Os.lstat(file.getPath());
-            //noinspection OctalInteger
-            return (stat.st_mode & 0170000) == 0120000;
-        } catch (ErrnoException e) {
-            Log.e(TAG, "Failed to stat file: " + file.getPath(), e);
-            return false;
-        }
-    }
-
-    @Override
-    public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
-        deleteDocument(documentId);
-    }
-
-    @Override
-    public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
-        File file = getFileForDocId(documentId);
-        if (file != null) {
-            File target = new File(file.getParentFile(), displayName);
+    @Throws(FileNotFoundException::class)
+    override fun renameDocument(documentId: String, displayName: String?): String? {
+        val file = getFileForDocId(documentId)
+        if (file != null && displayName != null) {
+            val target = File(file.parentFile, displayName)
             if (file.renameTo(target)) {
-                int i = documentId.lastIndexOf('/', documentId.length() - 2);
-                return documentId.substring(0, i) + "/" + displayName;
+                val i = documentId.lastIndexOf('/', documentId.length - 2)
+                return documentId.substring(0, i) + "/" + displayName
             }
         }
-        throw new FileNotFoundException("Failed to rename document " + documentId + " to " + displayName);
+        throw FileNotFoundException("Failed to rename document $documentId to $displayName")
     }
 
-    @Override
-    public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
-        File sourceFile = getFileForDocId(sourceDocumentId);
-        File targetDir = getFileForDocId(targetParentDocumentId);
+    @Throws(FileNotFoundException::class)
+    override fun moveDocument(
+        sourceDocumentId: String,
+        sourceParentDocumentId: String?,
+        targetParentDocumentId: String,
+    ): String? {
+        val sourceFile = getFileForDocId(sourceDocumentId)
+        val targetDir = getFileForDocId(targetParentDocumentId)
         if (sourceFile != null && targetDir != null) {
-            File targetFile = new File(targetDir, sourceFile.getName());
+            val targetFile = File(targetDir, sourceFile.name)
             if (!targetFile.exists() && sourceFile.renameTo(targetFile)) {
-                return targetParentDocumentId.endsWith("/") ? targetParentDocumentId + targetFile.getName() : targetParentDocumentId + "/" + targetFile.getName();
+                return if (targetParentDocumentId.endsWith("/")) {
+                    targetParentDocumentId + targetFile.name
+                } else {
+                    targetParentDocumentId + "/" + targetFile.name
+                }
             }
         }
-        throw new FileNotFoundException("Filed to move document " + sourceDocumentId + " to " + targetParentDocumentId);
+        throw FileNotFoundException("Filed to move document $sourceDocumentId to $targetParentDocumentId")
     }
 
-    @Override
-    public String getDocumentType(String documentId) throws FileNotFoundException {
-        File file = getFileForDocId(documentId);
-        return file == null ? Document.MIME_TYPE_DIR : getMimeType(file);
+    @Throws(FileNotFoundException::class)
+    override fun getDocumentType(documentId: String): String {
+        val file = getFileForDocId(documentId)
+        return if (file == null) Document.MIME_TYPE_DIR else getMimeType(file)
     }
 
-    @Override
-    public boolean isChildDocument(String parentDocumentId, String documentId) {
-        return documentId.startsWith(parentDocumentId);
-    }
+    override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean =
+        documentId.startsWith(parentDocumentId)
 
-    private static String getMimeType(File file) {
-        if (file.isDirectory()) {
-            return Document.MIME_TYPE_DIR;
-        } else {
-            final String name = file.getName();
-            final int lastDot = name.lastIndexOf('.');
-            if (lastDot >= 0) {
-                final String extension = name.substring(lastDot + 1).toLowerCase();
-                final String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-                if (mime != null) return mime;
-            }
-            return "application/octet-stream";
-        }
-    }
-
-    @Override
-    public Bundle call(String method, String arg, Bundle extras) {
-        Bundle result = super.call(method, arg, extras);
-        if (result != null) {
-            return result;
-        }
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        super.call(method, arg, extras)?.let { return it }
         if (!method.startsWith("mt:")) {
-            return null;
+            return null
         }
-        Bundle out = new Bundle();
+        val out = Bundle()
         try {
-            Uri uri = getUriExtra(extras);
-            List<String> pathSegments = uri.getPathSegments();
-            String documentId = pathSegments.size() >= 4 ? pathSegments.get(3) : pathSegments.get(1);
-            switch (method) {
-                case METHOD_SET_LAST_MODIFIED: {
-                    File file = getFileForDocId(documentId);
+            val uri = extras?.let { getUriExtra(it) }
+            val pathSegments = uri!!.pathSegments
+            val documentId = if (pathSegments.size >= 4) pathSegments[3] else pathSegments[1]
+            val extrasOrDefault = extras ?: Bundle()
+            when (method) {
+                METHOD_SET_LAST_MODIFIED -> {
+                    val file = getFileForDocId(documentId)
                     if (file == null) {
-                        out.putBoolean("result", false);
+                        out.putBoolean("result", false)
                     } else {
-                        long time = extras.getLong("time");
-                        out.putBoolean("result", file.setLastModified(time));
+                        val time = extrasOrDefault.getLong("time")
+                        out.putBoolean("result", file.setLastModified(time))
                     }
-                    break;
                 }
-                case METHOD_SET_PERMISSIONS: {
-                    File file = getFileForDocId(documentId);
-                    if (file == null) {
-                        out.putBoolean("result", false);
-                    } else {
-                        int permissions = extras.getInt("permissions");
-                        try {
-                            Os.chmod(file.getPath(), permissions);
-                            out.putBoolean("result", true);
-                        } catch (ErrnoException e) {
-                            out.putBoolean("result", false);
-                            out.putString("message", e.getMessage());
-                        }
-                    }
-                    break;
-                }
-                case METHOD_CREATE_SYMLINK: {
-                    File file = getFileForDocId(documentId, false);
-                    if (file == null) {
-                        out.putBoolean("result", false);
-                    } else {
-                        String path = extras.getString("path");
-                        try {
-                            Os.symlink(path, file.getPath());
-                            out.putBoolean("result", true);
-                        } catch (ErrnoException e) {
-                            out.putBoolean("result", false);
-                            out.putString("message", e.getMessage());
-                        }
-                    }
-                    break;
-                }
-                default:
-                    out.putBoolean("result", false);
-                    out.putString("message", "Unsupported method: " + method);
-                    break;
-            }
-        } catch (Exception e) {
-            out.putBoolean("result", false);
-            out.putString("message", e.toString());
-        }
-        return out;
-    }
 
-    /**
-     * 读取 extras 中的 uri。
-     * API 33 起 {@link Bundle#getParcelable(String)} 已弃用，改用带 Class 参数的新重载；
-     * 为保证低版本兼容，此处按系统版本分支处理。
-     */
-    @SuppressWarnings("deprecation")
-    private static Uri getUriExtra(Bundle extras) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return extras.getParcelable("uri", Uri.class);
+                METHOD_SET_PERMISSIONS -> {
+                    val file = getFileForDocId(documentId)
+                    if (file == null) {
+                        out.putBoolean("result", false)
+                    } else {
+                        val permissions = extrasOrDefault.getInt("permissions")
+                        try {
+                            Os.chmod(file.path, permissions)
+                            out.putBoolean("result", true)
+                        } catch (e: ErrnoException) {
+                            out.putBoolean("result", false)
+                            out.putString("message", e.message)
+                        }
+                    }
+                }
+
+                METHOD_CREATE_SYMLINK -> {
+                    val file = getFileForDocId(documentId, false)
+                    if (file == null) {
+                        out.putBoolean("result", false)
+                    } else {
+                        val path = extrasOrDefault.getString("path")
+                        try {
+                            Os.symlink(path, file.path)
+                            out.putBoolean("result", true)
+                        } catch (e: ErrnoException) {
+                            out.putBoolean("result", false)
+                            out.putString("message", e.message)
+                        }
+                    }
+                }
+
+                else -> {
+                    out.putBoolean("result", false)
+                    out.putString("message", "Unsupported method: $method")
+                }
+            }
+        } catch (e: Exception) {
+            out.putBoolean("result", false)
+            out.putString("message", e.toString())
         }
-        return extras.getParcelable("uri");
+        return out
     }
 
     /**
@@ -434,74 +338,164 @@ public class MTDataFilesProvider extends DocumentsProvider {
      * @param result the cursor to modify
      * @param docId  the document ID representing the desired file (maybe null if given file)
      */
-    @SuppressWarnings("OctalInteger")
-    private void includeFile(MatrixCursor result, String docId, File file)
-            throws FileNotFoundException {
+    @Throws(FileNotFoundException::class)
+    private fun includeFile(result: MatrixCursor, docId: String, fileOrNull: File?) {
+        val file = fileOrNull ?: getFileForDocId(docId)
         if (file == null) {
-            file = getFileForDocId(docId);
-        }
-        if (file == null) {
-            final MatrixCursor.RowBuilder row = result.newRow();
-            row.add(Document.COLUMN_DOCUMENT_ID, packageName);
-            row.add(Document.COLUMN_DISPLAY_NAME, packageName);
-            row.add(Document.COLUMN_SIZE, 0L);
-            row.add(Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR);
-            row.add(Document.COLUMN_LAST_MODIFIED, 0);
-            row.add(Document.COLUMN_FLAGS, 0);
-            return;
+            val row = result.newRow()
+            row.add(Document.COLUMN_DOCUMENT_ID, packageName)
+            row.add(Document.COLUMN_DISPLAY_NAME, packageName)
+            row.add(Document.COLUMN_SIZE, 0L)
+            row.add(Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR)
+            row.add(Document.COLUMN_LAST_MODIFIED, 0)
+            row.add(Document.COLUMN_FLAGS, 0)
+            return
         }
 
-        int flags = 0;
-        if (file.isDirectory()) {
+        var flags = 0
+        if (file.isDirectory) {
             if (file.canWrite()) {
-                flags |= Document.FLAG_DIR_SUPPORTS_CREATE;
+                flags = flags or Document.FLAG_DIR_SUPPORTS_CREATE
             }
         } else if (file.canWrite()) {
-            flags |= Document.FLAG_SUPPORTS_WRITE;
+            flags = flags or Document.FLAG_SUPPORTS_WRITE
         }
-        //noinspection ConstantConditions
-        if (file.getParentFile().canWrite()) {
-            flags |= Document.FLAG_SUPPORTS_DELETE;
-            flags |= Document.FLAG_SUPPORTS_RENAME;
+        if (file.parentFile?.canWrite() == true) {
+            flags = flags or Document.FLAG_SUPPORTS_DELETE
+            flags = flags or Document.FLAG_SUPPORTS_RENAME
         }
-        String path = file.getPath();
-        final String displayName;
-        boolean addExtras = false;
-        if (path.equals(dataDir.getPath())) {
-            displayName = "data";
-        } else if (androidDataDir != null && path.equals(androidDataDir.getPath())) {
-            displayName = "android_data";
-        } else if (androidObbDir != null && path.equals(androidObbDir.getPath())) {
-            displayName = "android_obb";
-        } else if (userDeDataDir != null && path.equals(userDeDataDir.getPath())) {
-            displayName = "user_de_data";
-        } else {
-            displayName = file.getName();
-            addExtras = true;
+        val path = file.path
+        val displayName: String
+        var addExtras = false
+        when {
+            path == dataDir.path -> displayName = "data"
+            androidDataDir != null && path == androidDataDir!!.path -> displayName = "android_data"
+            androidObbDir != null && path == androidObbDir!!.path -> displayName = "android_obb"
+            userDeDataDir != null && path == userDeDataDir!!.path -> displayName = "user_de_data"
+            else -> {
+                displayName = file.name
+                addExtras = true
+            }
         }
-        final MatrixCursor.RowBuilder row = result.newRow();
-        row.add(Document.COLUMN_DOCUMENT_ID, docId);
-        row.add(Document.COLUMN_DISPLAY_NAME, displayName);
-        row.add(Document.COLUMN_SIZE, file.length());
-        row.add(Document.COLUMN_MIME_TYPE, getMimeType(file));
-        row.add(Document.COLUMN_LAST_MODIFIED, file.lastModified());
-        row.add(Document.COLUMN_FLAGS, flags);
-        row.add(COLUMN_MT_PATH, file.getAbsolutePath());
+        val row = result.newRow()
+        row.add(Document.COLUMN_DOCUMENT_ID, docId)
+        row.add(Document.COLUMN_DISPLAY_NAME, displayName)
+        row.add(Document.COLUMN_SIZE, file.length())
+        row.add(Document.COLUMN_MIME_TYPE, getMimeType(file))
+        row.add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
+        row.add(Document.COLUMN_FLAGS, flags)
+        row.add(COLUMN_MT_PATH, file.absolutePath)
         if (addExtras) {
             try {
-                StringBuilder sb = new StringBuilder();
-                StructStat stat = Os.lstat(path);
+                val sb = StringBuilder()
+                val stat = Os.lstat(path)
                 sb.append(stat.st_mode)
-                        .append("|").append(stat.st_uid)
-                        .append("|").append(stat.st_gid);
-                if ((stat.st_mode & 0170000) == 0120000) {
-                    sb.append("|").append(Os.readlink(path));
+                    .append("|").append(stat.st_uid)
+                    .append("|").append(stat.st_gid)
+                if ((stat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
+                    sb.append("|").append(Os.readlink(path))
                 }
-                row.add(COLUMN_MT_EXTRAS, sb.toString());
-            } catch (Exception e) {
-                Log.e(TAG, "Failed to read file extras: " + path, e);
+                row.add(COLUMN_MT_EXTRAS, sb.toString())
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read file extras: $path", e)
             }
         }
     }
 
+    companion object {
+        private const val TAG = "MTDataFilesProvider"
+
+        const val COLUMN_MT_EXTRAS = "mt_extras"
+        const val COLUMN_MT_PATH = "mt_path"
+        const val METHOD_SET_LAST_MODIFIED = "mt:setLastModified"
+        const val METHOD_SET_PERMISSIONS = "mt:setPermissions"
+        const val METHOD_CREATE_SYMLINK = "mt:createSymlink"
+
+        private val DEFAULT_ROOT_PROJECTION = arrayOf(
+            Root.COLUMN_ROOT_ID,
+            Root.COLUMN_MIME_TYPES,
+            Root.COLUMN_FLAGS,
+            Root.COLUMN_ICON,
+            Root.COLUMN_TITLE,
+            Root.COLUMN_SUMMARY,
+            Root.COLUMN_DOCUMENT_ID,
+        )
+
+        private val DEFAULT_DOCUMENT_PROJECTION = arrayOf(
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_LAST_MODIFIED,
+            Document.COLUMN_FLAGS,
+            Document.COLUMN_SIZE,
+            COLUMN_MT_EXTRAS,
+        )
+
+        private fun parseFileMode(mode: String): Int = when (mode) {
+            "r" -> ParcelFileDescriptor.MODE_READ_ONLY
+            "w", "wt" -> ParcelFileDescriptor.MODE_WRITE_ONLY or
+                ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_TRUNCATE
+
+            "wa" -> ParcelFileDescriptor.MODE_WRITE_ONLY or
+                ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_APPEND
+
+            "rw" -> ParcelFileDescriptor.MODE_READ_WRITE or
+                ParcelFileDescriptor.MODE_CREATE
+
+            "rwt" -> ParcelFileDescriptor.MODE_READ_WRITE or
+                ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_TRUNCATE
+
+            else -> throw IllegalArgumentException("Invalid mode: $mode")
+        }
+
+        private fun deleteFile(file: File): Boolean {
+            if (file.isDirectory && !isSymbolicLink(file)) {
+                file.listFiles()?.forEach { child ->
+                    if (!deleteFile(child)) return false
+                }
+            }
+            return file.delete()
+        }
+
+        private fun isSymbolicLink(file: File): Boolean {
+            return try {
+                val stat = Os.lstat(file.path)
+                (stat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK
+            } catch (e: ErrnoException) {
+                Log.e(TAG, "Failed to stat file: ${file.path}", e)
+                false
+            }
+        }
+
+        private fun getMimeType(file: File): String {
+            if (file.isDirectory) {
+                return Document.MIME_TYPE_DIR
+            }
+            val name = file.name
+            val lastDot = name.lastIndexOf('.')
+            if (lastDot >= 0) {
+                val extension = name.substring(lastDot + 1).lowercase()
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                if (mime != null) return mime
+            }
+            return "application/octet-stream"
+        }
+
+        /**
+         * 读取 extras 中的 uri。
+         * API 33 起 Bundle.getParcelable(String) 已弃用，改用带 Class 参数的新重载；
+         * 为保证低版本兼容，此处按系统版本分支处理。
+         */
+        @Suppress("DEPRECATION")
+        private fun getUriExtra(extras: Bundle): Uri? {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable("uri", Uri::class.java)
+            } else {
+                extras.getParcelable("uri")
+            }
+        }
+    }
 }

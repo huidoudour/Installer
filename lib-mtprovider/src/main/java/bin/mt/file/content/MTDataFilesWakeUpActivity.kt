@@ -1,14 +1,12 @@
-package bin.mt.file.content;
+package bin.mt.file.content
 
-import android.app.Activity;
-import android.os.Bundle;
+import android.app.Activity
+import android.os.Bundle
 
-public class MTDataFilesWakeUpActivity extends Activity {
+class MTDataFilesWakeUpActivity : Activity() {
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        finish();
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        finish()
     }
-
 }
