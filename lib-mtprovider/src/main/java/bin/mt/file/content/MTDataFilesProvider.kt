@@ -33,9 +33,12 @@ class MTDataFilesProvider : DocumentsProvider() {
         super.attachInfo(context, info)
         packageName = context.packageName
         dataDir = context.filesDir.parentFile!!
-        val dataDirPath = dataDir.path
-        if (dataDirPath.startsWith("/data/user/")) {
-            userDeDataDir = File("/data/user_de/" + dataDirPath.substring(11))
+        // 不硬编码 "/data/" 路径：按 dataDir 的父目录结构推导同级 user_de 目录，
+        // 典型结构为 .../user/<userId>/<package> -> .../user_de/<userId>/<package>
+        val userDir = dataDir.parentFile
+        val dataRoot = userDir?.parentFile?.parentFile
+        if (userDir?.parentFile?.name == "user" && dataRoot != null) {
+            userDeDataDir = File(dataRoot, "user_de/${userDir.name}/${dataDir.name}")
         }
         val externalFilesDir = context.getExternalFilesDir(null)
         if (externalFilesDir != null) {
@@ -108,9 +111,9 @@ class MTDataFilesProvider : DocumentsProvider() {
 
     override fun queryRoots(projection: Array<String>?): Cursor {
         val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
-        val context = context ?: return result
-        val applicationInfo = context.applicationInfo
-        val applicationName = applicationInfo.loadLabel(context.packageManager).toString()
+        val ctx = context ?: return result
+        val applicationInfo = ctx.applicationInfo
+        val applicationName = applicationInfo.loadLabel(ctx.packageManager).toString()
         val row = result.newRow()
         row.add(Root.COLUMN_ROOT_ID, packageName)
         row.add(Root.COLUMN_DOCUMENT_ID, packageName)
@@ -158,7 +161,7 @@ class MTDataFilesProvider : DocumentsProvider() {
             }
         } else {
             parent.listFiles()?.forEach { file ->
-                includeFile(result, "$parentId/" + file.name, file)
+                includeFile(result, "$parentId/${file.name}", file)
             }
         }
         return result
@@ -198,9 +201,9 @@ class MTDataFilesProvider : DocumentsProvider() {
                 }
                 if (succeeded) {
                     return if (parentDocumentId.endsWith("/")) {
-                        parentDocumentId + newFile.name
+                        "$parentDocumentId${newFile.name}"
                     } else {
-                        parentDocumentId + "/" + newFile.name
+                        "$parentDocumentId/${newFile.name}"
                     }
                 }
             } catch (e: IOException) {
@@ -224,13 +227,13 @@ class MTDataFilesProvider : DocumentsProvider() {
     }
 
     @Throws(FileNotFoundException::class)
-    override fun renameDocument(documentId: String, displayName: String?): String? {
+    override fun renameDocument(documentId: String, displayName: String?): String {
         val file = getFileForDocId(documentId)
         if (file != null && displayName != null) {
             val target = File(file.parentFile, displayName)
             if (file.renameTo(target)) {
                 val i = documentId.lastIndexOf('/', documentId.length - 2)
-                return documentId.substring(0, i) + "/" + displayName
+                return "${documentId.substring(0, i)}/$displayName"
             }
         }
         throw FileNotFoundException("Failed to rename document $documentId to $displayName")
@@ -248,9 +251,9 @@ class MTDataFilesProvider : DocumentsProvider() {
             val targetFile = File(targetDir, sourceFile.name)
             if (!targetFile.exists() && sourceFile.renameTo(targetFile)) {
                 return if (targetParentDocumentId.endsWith("/")) {
-                    targetParentDocumentId + targetFile.name
+                    "$targetParentDocumentId${targetFile.name}"
                 } else {
-                    targetParentDocumentId + "/" + targetFile.name
+                    "$targetParentDocumentId/${targetFile.name}"
                 }
             }
         }
@@ -273,17 +276,21 @@ class MTDataFilesProvider : DocumentsProvider() {
         }
         val out = Bundle()
         try {
-            val uri = extras?.let { getUriExtra(it) }
+            if (extras == null) {
+                out.putBoolean("result", false)
+                out.putString("message", "Missing extras")
+                return out
+            }
+            val uri = getUriExtra(extras)
             val pathSegments = uri!!.pathSegments
             val documentId = if (pathSegments.size >= 4) pathSegments[3] else pathSegments[1]
-            val extrasOrDefault = extras ?: Bundle()
             when (method) {
                 METHOD_SET_LAST_MODIFIED -> {
                     val file = getFileForDocId(documentId)
                     if (file == null) {
                         out.putBoolean("result", false)
                     } else {
-                        val time = extrasOrDefault.getLong("time")
+                        val time = extras.getLong("time")
                         out.putBoolean("result", file.setLastModified(time))
                     }
                 }
@@ -293,7 +300,7 @@ class MTDataFilesProvider : DocumentsProvider() {
                     if (file == null) {
                         out.putBoolean("result", false)
                     } else {
-                        val permissions = extrasOrDefault.getInt("permissions")
+                        val permissions = extras.getInt("permissions")
                         try {
                             Os.chmod(file.path, permissions)
                             out.putBoolean("result", true)
@@ -309,7 +316,7 @@ class MTDataFilesProvider : DocumentsProvider() {
                     if (file == null) {
                         out.putBoolean("result", false)
                     } else {
-                        val path = extrasOrDefault.getString("path")
+                        val path = extras.getString("path")
                         try {
                             Os.symlink(path, file.path)
                             out.putBoolean("result", true)
@@ -352,26 +359,26 @@ class MTDataFilesProvider : DocumentsProvider() {
             return
         }
 
-        var flags = 0
-        if (file.isDirectory) {
-            if (file.canWrite()) {
-                flags = flags or Document.FLAG_DIR_SUPPORTS_CREATE
+        var flags = if (file.canWrite()) {
+            if (file.isDirectory) {
+                Document.FLAG_DIR_SUPPORTS_CREATE
+            } else {
+                Document.FLAG_SUPPORTS_WRITE
             }
-        } else if (file.canWrite()) {
-            flags = flags or Document.FLAG_SUPPORTS_WRITE
+        } else {
+            0
         }
         if (file.parentFile?.canWrite() == true) {
-            flags = flags or Document.FLAG_SUPPORTS_DELETE
-            flags = flags or Document.FLAG_SUPPORTS_RENAME
+            flags = flags or Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
         }
         val path = file.path
         val displayName: String
         var addExtras = false
         when {
             path == dataDir.path -> displayName = "data"
-            androidDataDir != null && path == androidDataDir!!.path -> displayName = "android_data"
-            androidObbDir != null && path == androidObbDir!!.path -> displayName = "android_obb"
-            userDeDataDir != null && path == userDeDataDir!!.path -> displayName = "user_de_data"
+            androidDataDir?.path == path -> displayName = "android_data"
+            androidObbDir?.path == path -> displayName = "android_obb"
+            userDeDataDir?.path == path -> displayName = "user_de_data"
             else -> {
                 displayName = file.name
                 addExtras = true
