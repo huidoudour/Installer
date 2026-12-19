@@ -168,20 +168,10 @@ object DhizukuInstallHelper {
             PackageInstaller.SessionParams.MODE_FULL_INSTALL
         )
 
-        // 设置安装标志
-        var flags = 0
-        if (replaceExisting) {
-            // PackageManagerHidden.INSTALL_REPLACE_EXISTING = 0x00000002
-            flags = flags or 0x00000002
-        }
-        if (grantPermissions) {
-            // InstallOption.GrantAllRequestedPermissions = 0x00000040
-            flags = flags or 0x00000040
-        }
-        if (allowDowngrade) {
-            // PackageManagerHidden.INSTALL_ALLOW_DOWNGRADE = 0x00000080
-            flags = flags or 0x00000080
-        }
+        // 设置安装标志：本次安装需求 + 用户自定义的高级标志
+        val flags = InstallFlagOptions.buildSessionFlags(
+            context, replaceExisting, grantPermissions, allowDowngrade
+        )
 
         // 通过反射设置 installFlags（隐藏字段）
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
@@ -384,10 +374,12 @@ object DhizukuInstallHelper {
         // 构建 install-create 命令，添加 -S（总大小）和 -i 参数
         val createCmd = StringBuilder("pm install-create")
         createCmd.append(" -S $apkSize")
-        createCmd.append(" --user 0")
-        if (replaceExisting) createCmd.append(" -r")
-        if (allowDowngrade) createCmd.append(" -d")
-        if (grantPermissions) createCmd.append(" -g")
+        createCmd.append(" ").append(InstallFlagOptions.userArgument(context))
+        createCmd.append(
+            InstallFlagOptions.shellFlags(
+                context, replaceExisting, grantPermissions, allowDowngrade
+            )
+        )
         createCmd.append(" -i ${PrivilegeHelper.getActiveDhizukuPackage(context) ?: PrivilegeHelper.DHIZUKU_PACKAGE}")
 
         callback.onProgress("Creating install session (shell): $createCmd")
@@ -457,11 +449,13 @@ object DhizukuInstallHelper {
     ) {
         fun buildInstallCmd(path: String): String {
             val cmd = StringBuilder("pm install")
-            if (replaceExisting) cmd.append(" -r")
-            if (allowDowngrade) cmd.append(" -d")
-            if (grantPermissions) cmd.append(" -g")
+            cmd.append(
+                InstallFlagOptions.shellFlags(
+                    context, replaceExisting, grantPermissions, allowDowngrade
+                )
+            )
             cmd.append(" -i ${PrivilegeHelper.getActiveDhizukuPackage(context) ?: PrivilegeHelper.DHIZUKU_PACKAGE}")
-            cmd.append(" --user 0")
+            cmd.append(" ").append(InstallFlagOptions.userArgument(context))
             cmd.append(" \"$path\"")
             return cmd.toString()
         }
@@ -645,10 +639,9 @@ object DhizukuInstallHelper {
         )
         callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
 
-        var flags = 0
-        if (replaceExisting) flags = flags or 0x00000002
-        if (grantPermissions) flags = flags or 0x00000040
-        if (allowDowngrade) flags = flags or 0x00000080
+        val flags = InstallFlagOptions.buildSessionFlags(
+            context, replaceExisting, grantPermissions, allowDowngrade
+        )
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
         installFlagsField.setInt(params, flags)

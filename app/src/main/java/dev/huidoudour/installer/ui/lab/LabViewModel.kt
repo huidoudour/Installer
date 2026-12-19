@@ -4,9 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.huidoudour.installer.auth.Authorizer
+import dev.huidoudour.installer.auth.InstallFlagOptions
 import dev.huidoudour.installer.auth.SmartAuthorizer
 import dev.huidoudour.installer.auth.SmartAuthorizerCandidate
 import dev.huidoudour.installer.util.LabPrefs
+import dev.huidoudour.installer.util.LogManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +61,10 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _availability = MutableStateFlow<Map<Authorizer, Boolean>>(emptyMap())
     val availability: StateFlow<Map<Authorizer, Boolean>> = _availability.asStateFlow()
+
+    // 高级安装标志（位掩码），与安装 helper 共用同一份持久化配置。
+    private val _customInstallFlags = MutableStateFlow(InstallFlagOptions.loadMask(context))
+    val customInstallFlags: StateFlow<Int> = _customInstallFlags.asStateFlow()
 
     init {
         refreshAvailability()
@@ -118,6 +124,17 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowSignatureDetails(enabled: Boolean) {
         _showSignatureDetails.value = enabled
         LabPrefs.setShowSignatureDetailsEnabled(context, enabled)
+    }
+
+    /** 切换单个高级安装标志，立即持久化并输出到日志页。 */
+    fun setInstallFlag(flag: InstallFlagOptions.Flag, enabled: Boolean) {
+        val updated = InstallFlagOptions.withFlag(_customInstallFlags.value, flag, enabled)
+        InstallFlagOptions.saveMask(context, updated)
+        _customInstallFlags.value = updated
+        LogManager.getInstance().addLog(
+            "Custom install flag ${flag.name} ${if (enabled) "enabled" else "disabled"}",
+            "Settings"
+        )
     }
 
     /**

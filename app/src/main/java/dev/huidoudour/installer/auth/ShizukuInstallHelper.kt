@@ -358,24 +358,17 @@ object ShizukuInstallHelper {
         }
         callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
 
-        // 设置安装标志
-        var flags = 0
-        // INSTALL_REPLACE_EXISTING = 0x00000002
-        flags = flags or 0x00000002
-        if (isAllowTestPackages(context)) {
-            // INSTALL_ALLOW_TEST = 0x00000004
-            flags = flags or 0x00000004
-        }
-        if (allowDowngrade) {
-            // INSTALL_ALLOW_DOWNGRADE = 0x00000080
-            flags = flags or 0x00000080
-        }
+        // 设置安装标志：覆盖安装 + 用户自定义的高级标志
+        var flags = InstallFlagOptions.buildSessionFlags(
+            context,
+            replaceExisting = true,
+            grantPermissions = false,
+            allowDowngrade = allowDowngrade
+        )
         // 自建会话不能携带 ADB 来源标记与“授权全部运行时权限”（后者需要 shell 能力），
         // 否则系统会重新按 ADB/shell 来源处理会话。
-        // INSTALL_FROM_ADB = 0x00000020
-        flags = flags and 0x00000020.inv()
-        // INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS = 0x00000100
-        flags = flags and 0x00000100.inv()
+        flags = flags and InstallFlagOptions.INSTALL_FROM_ADB.inv()
+        flags = flags and InstallFlagOptions.INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS.inv()
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
         installFlagsField.setInt(params, flags)
@@ -503,18 +496,13 @@ object ShizukuInstallHelper {
         }
         callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
 
-        // 设置安装标志
-        var flags = 0
-        // INSTALL_REPLACE_EXISTING = 0x00000002
-        flags = flags or 0x00000002
-        if (isAllowTestPackages(context)) {
-            // INSTALL_ALLOW_TEST = 0x00000004
-            flags = flags or 0x00000004
-        }
-        if (allowDowngrade) {
-            // INSTALL_ALLOW_DOWNGRADE = 0x00000080
-            flags = flags or 0x00000080
-        }
+        // 设置安装标志：覆盖安装 + 用户自定义的高级标志
+        val flags = InstallFlagOptions.buildSessionFlags(
+            context,
+            replaceExisting = true,
+            grantPermissions = false,
+            allowDowngrade = allowDowngrade
+        )
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
         installFlagsField.setInt(params, flags)
@@ -736,11 +724,13 @@ object ShizukuInstallHelper {
     ) {
         callback.onProgress("Falling back to shell pm install...")
 
-        val createCmd = StringBuilder("pm install-create --user 0")
-        if (replaceExisting) createCmd.append(" -r")
-        if (allowDowngrade) createCmd.append(" -d")
-        if (grantPermissions) createCmd.append(" -g")
-        if (isAllowTestPackages(context)) createCmd.append(" -t")
+        val createCmd = StringBuilder("pm install-create ")
+            .append(InstallFlagOptions.userArgument(context))
+            .append(
+                InstallFlagOptions.shellFlags(
+                    context, replaceExisting, grantPermissions, allowDowngrade
+                )
+            )
 
         val installerPackage = getInstallerPackage(context)
         if (installerPackage.isNotEmpty()) {
@@ -847,11 +837,13 @@ object ShizukuInstallHelper {
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
-        val createCmd = StringBuilder("pm install-create --user 0")
-        if (replaceExisting) createCmd.append(" -r")
-        if (allowDowngrade) createCmd.append(" -d")
-        if (grantPermissions) createCmd.append(" -g")
-        if (isAllowTestPackages(context)) createCmd.append(" -t")
+        val createCmd = StringBuilder("pm install-create ")
+            .append(InstallFlagOptions.userArgument(context))
+            .append(
+                InstallFlagOptions.shellFlags(
+                    context, replaceExisting, grantPermissions, allowDowngrade
+                )
+            )
 
         val installerPackage = getInstallerPackage(context)
         if (installerPackage.isNotEmpty()) {
@@ -900,11 +892,6 @@ object ShizukuInstallHelper {
     }
 
     // ==================== 配置读取 ====================
-
-    private fun isAllowTestPackages(context: Context): Boolean {
-        val sharedPreferences = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-        return sharedPreferences.getBoolean("allow_test_packages", false)
-    }
 
     private fun getInstallerPackage(context: Context): String {
         val sharedPreferences = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)

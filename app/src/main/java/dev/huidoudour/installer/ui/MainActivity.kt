@@ -51,6 +51,7 @@ import dev.huidoudour.installer.ui.components.PredictiveBackPage
 import dev.huidoudour.installer.ui.installer.InstallerScreen
 import dev.huidoudour.installer.ui.lab.AdvancedSettingsScreen
 import dev.huidoudour.installer.ui.lab.ExperimentalScreen
+import dev.huidoudour.installer.ui.lab.InstallFlagsScreen
 import dev.huidoudour.installer.ui.licenses.LicensesScreen
 import dev.huidoudour.installer.ui.logs.LogsScreen
 import dev.huidoudour.installer.ui.me.MeScreen
@@ -94,6 +95,7 @@ private enum class OverlayPage {
     None,
     Advanced,
     Experimental,
+    InstallFlags,
     Me,
     Changelog,
     Licenses,
@@ -249,7 +251,18 @@ fun MainScreen() {
                 OverlayPage.Experimental -> ExperimentalScreen(
                     enterProgress = overlayEnterProgress.value,
                     onScrimChange = { overlayScrim = it },
-                    onBack = { overlayPage = OverlayPage.None }
+                    onBack = { overlayPage = OverlayPage.None },
+                    onNavigateToInstallFlags = {
+                        overlayPage = OverlayPage.InstallFlags
+                    }
+                )
+
+                // 安装参数定义：从实验功能页进入，返回时回到实验功能页。
+                // overlayPage 变化会重新触发 500ms 入场动画，子页面进出场动画不会丢失。
+                OverlayPage.InstallFlags -> InstallFlagsScreen(
+                    enterProgress = overlayEnterProgress.value,
+                    onScrimChange = { overlayScrim = it },
+                    onBack = { overlayPage = OverlayPage.Experimental }
                 )
 
                 OverlayPage.Me -> PredictiveBackPage(

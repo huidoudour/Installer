@@ -29,6 +29,7 @@
 - **[wxxsfxyzm/InstallerX-Revived](https://github.com/wxxsfxyzm/InstallerX-Revived)<br>**
 - **[L-JINBIN/MTDataFilesProvider](https://github.com/L-JINBIN/MTDataFilesProvider)**  使用源代码 <br>
 - [iamr0s/InstallerX](https://github.com/iamr0s/InstallerX)<br>
+- [zacharee/InstallWithOptions](https://ithub.com/zacharee/InstallWithOptions.git)<br>
 - [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku)<br>
 - [iamr0s/Dhizuku](https://github.com/iamr0s/Dhizuku)<br>
 - [DP-Hridayan/aShellYou](https://github.com/DP-Hridayan/aShellYou)<br>
@@ -36,6 +37,7 @@
 - [termux/termux-app](https://github.com/termux/termux-app)<br>
 - [microsoft/cascadia-code](https://github.com/microsoft/cascadia-code)  终端字体 Cascadia Mono，SIL OFL 1.1<br>
 - [googlefonts/robotomono](https://github.com/googlefonts/robotomono)  终端字体 Roboto Mono，SIL OFL 1.1<br>
+
 
 > 若有任何涉及到侵权的地方，请联系我<br>
 > 此项目遵循开源依赖上游开源协议规则

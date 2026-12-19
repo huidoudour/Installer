@@ -70,6 +70,7 @@ import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.ui.components.PredictiveBackPage
 import dev.huidoudour.installer.auth.Authorizer
+import dev.huidoudour.installer.auth.InstallFlagOptions
 import dev.huidoudour.installer.auth.PrivilegeHelper
 import dev.huidoudour.installer.auth.SmartAuthorizerCandidate
 import dev.huidoudour.installer.ui.settings.SettingItemData
@@ -227,6 +228,7 @@ fun AdvancedSettingsScreen(
 @Composable
 fun ExperimentalScreen(
     onBack: () -> Unit,
+    onNavigateToInstallFlags: () -> Unit = {},
     enterProgress: Float = 1f,
     onScrimChange: (Float) -> Unit = {},
     viewModel: LabViewModel = viewModel(),
@@ -289,6 +291,24 @@ fun ExperimentalScreen(
                 onCheckedChange = { viewModel.setUseShizukuTerminal(it) },
                 shape = segmentedShape(0, 1),
                 isLast = true
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 分区：安装参数定义（子页面入口）
+        SectionContainer(title = stringResource(R.string.lab_install_flags_section)) {
+            SettingListItem(
+                item = SettingItemData(
+                    icon = ImageVector.vectorResource(IconRes.drawable.ic_list),
+                    title = stringResource(R.string.lab_install_flags_entry),
+                    subtitle = stringResource(R.string.lab_install_flags_entry_desc),
+                    colorPreview = null,
+                    onClick = onNavigateToInstallFlags
+                ),
+                shape = singleShape,
+                isLast = true,
+                showArrow = true
             )
         }
 
@@ -457,6 +477,53 @@ fun ExperimentalScreen(
                 }
             }
         )
+    }
+}
+
+/**
+ * 安装参数定义页面：自定义写入 PackageInstaller 会话与 pm 命令的高级安装标志。
+ *
+ * 由实验功能页的入口进入，复用 [LabScaffold] / [PredictiveBackPage]，
+ * 入场与返回动画与实验功能、高级设置页保持一致。
+ */
+@Composable
+fun InstallFlagsScreen(
+    onBack: () -> Unit,
+    enterProgress: Float = 1f,
+    onScrimChange: (Float) -> Unit = {},
+    viewModel: LabViewModel = viewModel(),
+) {
+    val customInstallFlags by viewModel.customInstallFlags.collectAsState()
+    val installFlags = InstallFlagOptions.supportedFlags
+
+    LabScaffold(
+        title = stringResource(R.string.advanced_install_flags),
+        showTip = true,
+        onBack = onBack,
+        enterProgress = enterProgress,
+        onScrimChange = onScrimChange,
+    ) {
+        SectionContainer(title = stringResource(R.string.install_parameters)) {
+            Text(
+                text = stringResource(R.string.advanced_install_flags_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            installFlags.forEachIndexed { index, flag ->
+                SettingsSwitchItem(
+                    title = stringResource(flag.labelRes),
+                    subtitle = stringResource(flag.descriptionRes),
+                    checked = customInstallFlags and flag.value != 0,
+                    onCheckedChange = { viewModel.setInstallFlag(flag, it) },
+                    shape = segmentedShape(index, installFlags.size),
+                    isLast = index == installFlags.lastIndex
+                )
+            }
+        }
     }
 }
 
