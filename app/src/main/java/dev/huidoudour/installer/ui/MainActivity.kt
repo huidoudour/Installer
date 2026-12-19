@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -267,77 +268,89 @@ fun MainScreen() {
             // 这样遮罩压暗的始终是「紧邻下方」的那一层（主界面或父页面），
             // 子页面预测性返回时父页面会带着同样的压暗效果被揭开。
             overlayStack.forEachIndexed { index, page ->
-                val isTop = index == overlayStack.lastIndex
-                val enterProgress = if (isTop) overlayEnterProgress.value else 1f
-                val scrim = (overlayScrims[page] ?: 1f).coerceIn(0f, 1f)
+                // 用 key(page) 固定每层页面的组合身份，避免栈内页面增删时状态错位复用；
+                // 同时只让栈顶页面启用返回手势处理器（backGestureEnabled = isTop），
+                // 避免多个 PredictiveBackHandler 同时 enabled 时手势被分发/取消异常。
+                key(page) {
+                    val isTop = index == overlayStack.lastIndex
+                    val enterProgress = if (isTop) overlayEnterProgress.value else 1f
+                    val scrim = (overlayScrims[page] ?: 1f).coerceIn(0f, 1f)
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // 进场时随入场进度压暗；返回时由该层自己上报 —— 手势期间恒为 1，
-                            // 只有真正松手确认返回后才淡到 0。
-                            alpha = 0.5f * enterProgress * scrim
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // 进场时随入场进度压暗；返回时由该层自己上报 —— 手势期间恒为 1，
+                                // 只有真正松手确认返回后才淡到 0。
+                                alpha = 0.5f * enterProgress * scrim
+                            }
+                            .background(Color.Black)
+                    )
+
+                    val onScrimChange: (Float) -> Unit = { value ->
+                        overlayScrims[page] = value
+                    }
+
+                    when (page) {
+                        OverlayPage.Advanced -> AdvancedSettingsScreen(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        )
+
+                        OverlayPage.Experimental -> ExperimentalScreen(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop,
+                            onNavigateToInstallFlags = {
+                                pushOverlay(OverlayPage.InstallFlags)
+                            }
+                        )
+
+                        OverlayPage.InstallFlags -> InstallFlagsScreen(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        )
+
+                        OverlayPage.Me -> PredictiveBackPage(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        ) {
+                            MeScreen()
                         }
-                        .background(Color.Black)
-                )
 
-                val onScrimChange: (Float) -> Unit = { value ->
-                    overlayScrims[page] = value
-                }
-
-                when (page) {
-                    OverlayPage.Advanced -> AdvancedSettingsScreen(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    )
-
-                    OverlayPage.Experimental -> ExperimentalScreen(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay,
-                        onNavigateToInstallFlags = {
-                            pushOverlay(OverlayPage.InstallFlags)
+                        OverlayPage.Changelog -> PredictiveBackPage(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        ) { requestBack ->
+                            ChangelogScreen(onNavigateBack = requestBack)
                         }
-                    )
 
-                    OverlayPage.InstallFlags -> InstallFlagsScreen(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    )
+                        OverlayPage.Licenses -> PredictiveBackPage(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        ) { requestBack ->
+                            LicensesScreen(onBack = requestBack)
+                        }
 
-                    OverlayPage.Me -> PredictiveBackPage(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    ) {
-                        MeScreen()
-                    }
-
-                    OverlayPage.Changelog -> PredictiveBackPage(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    ) { requestBack ->
-                        ChangelogScreen(onNavigateBack = requestBack)
-                    }
-
-                    OverlayPage.Licenses -> PredictiveBackPage(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    ) { requestBack ->
-                        LicensesScreen(onBack = requestBack)
-                    }
-
-                    OverlayPage.InstallSettings -> PredictiveBackPage(
-                        enterProgress = enterProgress,
-                        onScrimChange = onScrimChange,
-                        onBack = popOverlay
-                    ) { requestBack ->
-                        InstallSettingsScreen(onBack = requestBack)
+                        OverlayPage.InstallSettings -> PredictiveBackPage(
+                            enterProgress = enterProgress,
+                            onScrimChange = onScrimChange,
+                            onBack = popOverlay,
+                            backGestureEnabled = isTop
+                        ) { requestBack ->
+                            InstallSettingsScreen(onBack = requestBack)
+                        }
                     }
                 }
             }

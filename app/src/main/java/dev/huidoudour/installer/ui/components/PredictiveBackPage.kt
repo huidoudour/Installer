@@ -57,6 +57,7 @@ fun PredictiveBackPage(
     enterProgress: Float,
     onScrimChange: (Float) -> Unit,
     onBack: () -> Unit,
+    backGestureEnabled: Boolean = true,
     content: @Composable (requestBack: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -118,7 +119,10 @@ fun PredictiveBackPage(
     val supportsPredictiveBackGesture =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
-    PredictiveBackHandler(enabled = supportsPredictiveBackGesture) { events ->
+    // 叠加页面栈中只让栈顶页面启用返回手势处理器：
+    // activity 1.13 的 PredictiveBackHandler 基于 NavigationEventDispatcher，
+    // 多个同时 enabled 的处理器会按组合顺序竞争分发，页面增删/顺序变化会取消进行中的手势。
+    PredictiveBackHandler(enabled = supportsPredictiveBackGesture && backGestureEnabled) { events ->
         var completed = false
         try {
             events.collect { event ->
@@ -138,6 +142,8 @@ fun PredictiveBackPage(
                 gestureProgress.snapTo(event.progress.coerceIn(0f, 1f))
             }
             completed = true
+            // 进入退出态，收尾动画期间忽略顶部返回按钮等主动返回入口的重复触发
+            exiting = true
             // 确认返回：几何位移从松手位置继续推进，不透明度用更短的墙钟窗口先归零，
             // 遮罩在这一段里才淡出（手势期间保持不变）。
             commitPredictiveBackExit(
@@ -160,7 +166,7 @@ fun PredictiveBackPage(
     // 不支持预测性返回的版本上，系统返回（滑动/按键）退化为普通返回：
     // 复用顶部返回按钮的滑出动画（入场从右往左滑入，退场从左往右滑出），
     // 保证进出场方向一致，且不播放预测性返回那套缩放 / 漂移 / 淡出。
-    BackHandler(enabled = !supportsPredictiveBackGesture) { requestBack() }
+    BackHandler(enabled = !supportsPredictiveBackGesture && backGestureEnabled) { requestBack() }
 
     val predictiveShape = RoundedCornerShape(32.dp)
     val exitDriftPx = with(density) { 96.dp.toPx() }

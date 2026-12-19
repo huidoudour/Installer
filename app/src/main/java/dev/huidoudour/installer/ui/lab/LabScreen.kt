@@ -94,6 +94,7 @@ fun AdvancedSettingsScreen(
     onBack: () -> Unit,
     enterProgress: Float = 1f,
     onScrimChange: (Float) -> Unit = {},
+    backGestureEnabled: Boolean = true,
     viewModel: LabViewModel = viewModel(),
 ) {
     val tryMultipleAuthorizers by viewModel.tryMultipleAuthorizers.collectAsState()
@@ -125,6 +126,7 @@ fun AdvancedSettingsScreen(
         onBack = onBack,
         enterProgress = enterProgress,
         onScrimChange = onScrimChange,
+        backGestureEnabled = backGestureEnabled,
     ) {
         // 分区：智能授权（特权安装开关 + 按安装状态选择）
         SectionContainer(title = stringResource(R.string.lab_authorizer_section)) {
@@ -231,6 +233,7 @@ fun ExperimentalScreen(
     onNavigateToInstallFlags: () -> Unit = {},
     enterProgress: Float = 1f,
     onScrimChange: (Float) -> Unit = {},
+    backGestureEnabled: Boolean = true,
     viewModel: LabViewModel = viewModel(),
     settingsViewModel: SettingsViewModel = viewModel(),
 ) {
@@ -258,6 +261,7 @@ fun ExperimentalScreen(
         onBack = onBack,
         enterProgress = enterProgress,
         onScrimChange = onScrimChange,
+        backGestureEnabled = backGestureEnabled,
     ) {
         // 分区：签名校验
         SectionContainer(title = stringResource(R.string.lab_signature_section)) {
@@ -491,6 +495,7 @@ fun InstallFlagsScreen(
     onBack: () -> Unit,
     enterProgress: Float = 1f,
     onScrimChange: (Float) -> Unit = {},
+    backGestureEnabled: Boolean = true,
     viewModel: LabViewModel = viewModel(),
 ) {
     val customInstallFlags by viewModel.customInstallFlags.collectAsState()
@@ -502,6 +507,7 @@ fun InstallFlagsScreen(
         onBack = onBack,
         enterProgress = enterProgress,
         onScrimChange = onScrimChange,
+        backGestureEnabled = backGestureEnabled,
     ) {
         SectionContainer(title = stringResource(R.string.install_parameters)) {
             Text(
@@ -541,12 +547,14 @@ private fun LabScaffold(
     onBack: () -> Unit,
     enterProgress: Float,
     onScrimChange: (Float) -> Unit,
+    backGestureEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     PredictiveBackPage(
         enterProgress = enterProgress,
         onScrimChange = onScrimChange,
         onBack = onBack,
+        backGestureEnabled = backGestureEnabled,
     ) { requestBack ->
         Column(
             modifier = Modifier
