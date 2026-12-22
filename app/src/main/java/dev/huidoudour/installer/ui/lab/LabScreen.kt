@@ -499,7 +499,12 @@ fun InstallFlagsScreen(
     viewModel: LabViewModel = viewModel(),
 ) {
     val customInstallFlags by viewModel.customInstallFlags.collectAsState()
-    val installFlags = InstallFlagOptions.supportedFlags
+    val supportedFlags = InstallFlagOptions.supportedFlags
+    // 按分组过滤出当前系统支持的标志，空分组不展示
+    val groupedFlags = InstallFlagOptions.Category.entries.mapNotNull { category ->
+        val flags = supportedFlags.filter { it.category == category }
+        if (flags.isEmpty()) null else category to flags
+    }
 
     LabScaffold(
         title = stringResource(R.string.advanced_install_flags),
@@ -519,15 +524,35 @@ fun InstallFlagsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            installFlags.forEachIndexed { index, flag ->
-                SettingsSwitchItem(
-                    title = stringResource(flag.labelRes),
-                    subtitle = stringResource(flag.descriptionRes),
-                    checked = customInstallFlags and flag.value != 0,
-                    onCheckedChange = { viewModel.setInstallFlag(flag, it) },
-                    shape = segmentedShape(index, installFlags.size),
-                    isLast = index == installFlags.lastIndex
-                )
+            SettingListItem(
+                item = SettingItemData(
+                    icon = ImageVector.vectorResource(IconRes.drawable.ic_shell_clear),
+                    title = stringResource(R.string.install_flags_reset),
+                    subtitle = stringResource(R.string.install_flags_reset_desc),
+                    colorPreview = null,
+                    onClick = { viewModel.clearInstallFlags() }
+                ),
+                shape = singleShape,
+                isLast = true,
+                showArrow = false,
+                enabled = customInstallFlags.isNotEmpty()
+            )
+        }
+
+        groupedFlags.forEach { (category, flags) ->
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SectionContainer(title = stringResource(category.labelRes)) {
+                flags.forEachIndexed { index, flag ->
+                    SettingsSwitchItem(
+                        title = stringResource(flag.labelRes),
+                        subtitle = stringResource(flag.descriptionRes),
+                        checked = flag in customInstallFlags,
+                        onCheckedChange = { viewModel.setInstallFlag(flag, it) },
+                        shape = segmentedShape(index, flags.size),
+                        isLast = index == flags.lastIndex
+                    )
+                }
             }
         }
     }

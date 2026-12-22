@@ -62,9 +62,10 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
     private val _availability = MutableStateFlow<Map<Authorizer, Boolean>>(emptyMap())
     val availability: StateFlow<Map<Authorizer, Boolean>> = _availability.asStateFlow()
 
-    // 高级安装标志（位掩码），与安装 helper 共用同一份持久化配置。
-    private val _customInstallFlags = MutableStateFlow(InstallFlagOptions.loadMask(context))
-    val customInstallFlags: StateFlow<Int> = _customInstallFlags.asStateFlow()
+    // 高级安装标志（按标志名记录），与安装 helper 共用同一份持久化配置。
+    private val _customInstallFlags = MutableStateFlow(InstallFlagOptions.enabledFlags(context))
+    val customInstallFlags: StateFlow<Set<InstallFlagOptions.Flag>> =
+        _customInstallFlags.asStateFlow()
 
     init {
         refreshAvailability()
@@ -128,13 +129,19 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 切换单个高级安装标志，立即持久化并输出到日志页。 */
     fun setInstallFlag(flag: InstallFlagOptions.Flag, enabled: Boolean) {
-        val updated = InstallFlagOptions.withFlag(_customInstallFlags.value, flag, enabled)
-        InstallFlagOptions.saveMask(context, updated)
-        _customInstallFlags.value = updated
+        InstallFlagOptions.setFlag(context, flag, enabled)
+        _customInstallFlags.value = InstallFlagOptions.enabledFlags(context)
         LogManager.getInstance().addLog(
             "Custom install flag ${flag.name} ${if (enabled) "enabled" else "disabled"}",
             "Settings"
         )
+    }
+
+    /** 清空全部高级安装标志。 */
+    fun clearInstallFlags() {
+        InstallFlagOptions.clearFlags(context)
+        _customInstallFlags.value = emptySet()
+        LogManager.getInstance().addLog("All custom install flags cleared", "Settings")
     }
 
     /**
