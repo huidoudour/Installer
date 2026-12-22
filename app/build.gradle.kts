@@ -268,7 +268,7 @@ dependencies {
 
         val localAarNames = localAars.files.map { it.name }
         if ("android.aar" in localAarNames) {
-            implementation("androidx.compose.ui:ui-tooling-preview:1.14.0-alpha02")
+            implementation("androidx.compose.ui:ui-tooling-preview:1.14.0-alpha03")
         }
         if ("android2.aar" in localAarNames) {
             implementation("androidx.compose.ui:ui-tooling-preview-android:1.14.0-alpha02")
