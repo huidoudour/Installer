@@ -271,7 +271,7 @@ dependencies {
             implementation("androidx.compose.ui:ui-tooling-preview:1.14.0-alpha03")
         }
         if ("android2.aar" in localAarNames) {
-            implementation("androidx.compose.ui:ui-tooling-preview-android:1.14.0-alpha02")
+            implementation("androidx.compose.ui:ui-tooling-preview-android:1.14.0-alpha03")
         }
         if ("android2.aar" in localAarNames) {
             implementation("androidx.compose.ui:ui-graphics-android:1.14.0-alpha02")
