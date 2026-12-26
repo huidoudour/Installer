@@ -56,3 +56,4 @@ jobs:
           # 上传 debug 输出目录下的全部产物：APK、output-metadata.json
           path: build/app/outputs/apk/debug/
           if-no-files-found: error
+          retention-days: 7

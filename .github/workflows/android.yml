@@ -104,6 +104,7 @@ jobs:
         # 上传 release 输出目录下的全部产物：APK、baselineProfiles 文件夹、output-metadata.json
         path: build/app/outputs/apk/release/
         if-no-files-found: error
+        retention-days: 30
 
     - name: Clean up keystore
       if: always()
