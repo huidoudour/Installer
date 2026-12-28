@@ -228,11 +228,14 @@ private fun InstallDialogContent(
     var targetInstallUserId by remember { mutableStateOf(InstallUserOptions.getTargetUserId(context)) }
     var targetInstallUserName by remember { mutableStateOf(InstallUserOptions.getTargetUserName(context)) }
     var showInstallUserDialog by remember { mutableStateOf(false) }
-    // 目标用户展示文本：已知名称时显示「名称 (ID: x)」，未知时回退「用户 x」
-    val targetInstallUserLabel = if (targetInstallUserName.isBlank()) {
-        stringResource(R.string.install_user_default_name, targetInstallUserId)
-    } else {
-        stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
+    // 目标用户展示文本：所有用户 / 已知名称显示「名称 (ID: x)」/ 未知回退「用户 x」
+    val targetInstallUserLabel = when {
+        InstallUserOptions.isAllUsers(targetInstallUserId) ->
+            stringResource(R.string.install_user_all_users)
+        targetInstallUserName.isBlank() ->
+            stringResource(R.string.install_user_default_name, targetInstallUserId)
+        else ->
+            stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
     }
 
     // 从 APK 解析信息
@@ -703,10 +706,13 @@ private fun InstallDialogContent(
                 targetInstallUserName = userName
                 InstallUserOptions.setTargetUser(context, userId, userName)
                 showInstallUserDialog = false
-                val label = if (userName.isBlank()) {
-                    context.getString(R.string.install_user_default_name, userId)
-                } else {
-                    context.getString(R.string.install_user_entry_format, userName, userId)
+                val label = when {
+                    InstallUserOptions.isAllUsers(userId) ->
+                        context.getString(R.string.install_user_all_users)
+                    userName.isBlank() ->
+                        context.getString(R.string.install_user_default_name, userId)
+                    else ->
+                        context.getString(R.string.install_user_entry_format, userName, userId)
                 }
                 logUiAction("Target install user selected: $userName (id=$userId)")
                 Toast.makeText(
@@ -1138,7 +1144,7 @@ fun InstallFailureCard(
 
 /**
  * 权限选择对话框内的「指定用户安装」选项区：开关行 + 目标用户选择行。
- * 与主安装页共用全局配置，仅 Shizuku 普通会话后端支持跨用户安装。
+ * 与主安装页共用全局配置，仅 Shizuku 普通会话后端支持跨用户安装与「所有用户」安装。
  */
 @Composable
 private fun InstallUserOptionCard(
@@ -2186,7 +2192,16 @@ private fun InstallPrivilegeDialog(
                             )
                         }
 
+                        // 授权方式与参数分区：分隔线 + 参数小标题
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.privilege),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
 
                         // 指定用户安装：仅 Shizuku 普通会话后端支持跨用户安装，
                         // 选中 Dhizuku 时禁用（与主安装页规则一致）

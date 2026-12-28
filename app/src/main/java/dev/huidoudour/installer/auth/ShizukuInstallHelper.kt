@@ -248,8 +248,8 @@ object ShizukuInstallHelper {
         // 避免吞掉用户自定义的请求者/执行者参数。
         val nonAdbEnabled = PrivilegeHelper.isShizukuNonAdbEnabled(context)
 
-        // 跨用户安装（指定用户≠当前用户，或「为所有用户安装」）需要 shell 权限，
-        // 应用自建会话会被系统拒绝，此时跳过非 ADB 后端改走 shell 会话
+        // 跨用户安装（指定用户≠当前用户、目标为「所有用户」或启用「为所有用户安装」标志）
+        // 需要 shell 权限，应用自建会话会被系统拒绝，此时跳过非 ADB 后端改走 shell 会话
         val customUserId = InstallUserOptions.customTargetUserId(context)
         val crossUserRequested =
             (customUserId != null && customUserId != InstallUserOptions.currentUserId()) ||
@@ -515,9 +515,12 @@ object ShizukuInstallHelper {
             grantPermissions = false,
             allowDowngrade = allowDowngrade
         )
-        // 指定具体用户与「为所有用户安装」互斥：会话绑定目标 userId 后不能再声明 ALL_USERS
-        if (InstallUserOptions.customTargetUserId(context) != null) {
-            flags = flags and InstallFlagOptions.INSTALL_ALL_USERS.inv()
+        // 目标用户与「为所有用户安装」的关系：会话绑定具体 userId 时不能声明 ALL_USERS；
+        // 目标为「所有用户」时显式声明 INSTALL_ALL_USERS（会话仍属于当前用户）
+        when (InstallUserOptions.customTargetUserId(context)) {
+            InstallUserOptions.ALL_USERS_ID -> flags = flags or InstallFlagOptions.INSTALL_ALL_USERS
+            null -> Unit
+            else -> flags = flags and InstallFlagOptions.INSTALL_ALL_USERS.inv()
         }
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
@@ -628,8 +631,9 @@ object ShizukuInstallHelper {
 
         // 获取 installer package name（用于 PackageInstaller 构造函数）
         val installerPackageName = getInstallerPackage(context).ifEmpty { "com.android.shell" }
-        // 目标用户：启用「指定用户安装」时使用配置的目标 userId，否则使用当前应用所在用户
+        // 目标用户：启用「指定用户安装」时使用配置的目标 userId；「所有用户」的会话宿主仍是当前用户
         val userId = InstallUserOptions.customTargetUserId(context)
+            ?.takeIf { !InstallUserOptions.isAllUsers(it) }
             ?: android.os.Process.myUid() / 100000
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

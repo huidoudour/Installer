@@ -154,6 +154,8 @@
     <string name="install_user_load_unavailable">无法获取系统用户列表，请确认 Shizuku 已运行并授权</string>
     <string name="install_user_default_name">用户 %d</string>
     <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="install_user_all_users">所有用户</string>
+    <string name="install_user_all_users_desc">安装到设备上的所有用户</string>
     <string name="target_install_user_changed">目标用户：%s</string>
     <string name="advanced_install_flags">高级安装标志</string>
     <string name="advanced_install_flags_hint">额外的 PackageManager 安装标志，应用于 Shizuku/Dhizuku 安装会话与 pm 回退命令；仅展示当前系统支持的标志，部分标志可能导致安装失败。</string>
@@ -688,7 +690,7 @@
 
     <string name="previous_step">返回</string>
     <string name="next_step">确认</string>
-    <string name="select_privilege_mode">选择授权方式</string>
+    <string name="select_privilege_mode">授权</string>
     <string name="arrow_down">向下箭头</string>
 
     <!-- Easter egg -->

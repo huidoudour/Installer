@@ -62,8 +62,45 @@ private fun CompactUserRadioButton(
 }
 
 /**
+ * 安装用户选项行：单选按钮 + 标题 + 副标题，整行可点击。
+ */
+@Composable
+private fun UserOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CompactUserRadioButton(selected = selected, onClick = onClick)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
  * 安装用户选择对话框：通过 Shizuku shell 读取系统用户列表（pm list users），
- * 供「指定用户安装」选择目标用户。
+ * 供「指定用户安装」选择目标用户；列表顶部固定提供「所有用户」选项。
  */
 @Composable
 fun InstallUserDialog(
@@ -86,14 +123,20 @@ fun InstallUserDialog(
             loadFailed = true
         } else {
             users = result
-            // 已保存的目标用户可能已被移除：回退到当前用户或列表首项
-            if (users.none { it.id == selected }) {
+            // 已保存的目标用户可能已被移除（「所有用户」不属于用户列表，跳过校验）：
+            // 回退到当前用户或列表首项
+            if (!InstallUserOptions.isAllUsers(selected) && users.none { it.id == selected }) {
                 selected = if (users.any { it.id == currentUserId }) currentUserId else users.first().id
             }
         }
     }
 
-    val chosen = users.firstOrNull { it.id == selected }
+    val chosen = when {
+        !loaded || loadFailed -> null
+        InstallUserOptions.isAllUsers(selected) ->
+            InstallUserOptions.SystemUser(InstallUserOptions.ALL_USERS_ID, "")
+        else -> users.firstOrNull { it.id == selected }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -149,51 +192,40 @@ fun InstallUserDialog(
                                 .heightIn(max = 280.dp)
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            users.forEachIndexed { index, user ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            selected = user.id
-                                            LogManager.getInstance().addLog(
-                                                "Install user option selected: ${user.name} (id=${user.id})",
-                                                "Install UI"
-                                            )
-                                        }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CompactUserRadioButton(
-                                        selected = selected == user.id,
-                                        onClick = {
-                                            selected = user.id
-                                            LogManager.getInstance().addLog(
-                                                "Install user option selected: ${user.name} (id=${user.id})",
-                                                "Install UI"
-                                            )
-                                        }
+                            // 「所有用户」：不绑定具体 userId，安装时声明 INSTALL_ALL_USERS / --user all
+                            UserOptionRow(
+                                title = stringResource(R.string.install_user_all_users),
+                                subtitle = stringResource(R.string.install_user_all_users_desc),
+                                selected = InstallUserOptions.isAllUsers(selected),
+                                onClick = {
+                                    selected = InstallUserOptions.ALL_USERS_ID
+                                    LogManager.getInstance().addLog(
+                                        "Install user option selected: All users (id=${InstallUserOptions.ALL_USERS_ID})",
+                                        "Install UI"
                                     )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (user.id == currentUserId) {
-                                                "${user.name} (${stringResource(R.string.install_user_current_tag)})"
-                                            } else {
-                                                user.name
-                                            },
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 14.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "ID: ${user.id}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            users.forEachIndexed { index, user ->
+                                UserOptionRow(
+                                    title = if (user.id == currentUserId) {
+                                        "${user.name} (${stringResource(R.string.install_user_current_tag)})"
+                                    } else {
+                                        user.name
+                                    },
+                                    subtitle = "ID: ${user.id}",
+                                    selected = selected == user.id,
+                                    onClick = {
+                                        selected = user.id
+                                        LogManager.getInstance().addLog(
+                                            "Install user option selected: ${user.name} (id=${user.id})",
+                                            "Install UI"
                                         )
                                     }
-                                }
+                                )
                                 if (index < users.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(vertical = 2.dp),

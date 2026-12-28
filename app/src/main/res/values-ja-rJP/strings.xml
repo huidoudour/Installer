@@ -154,6 +154,8 @@
     <string name="install_user_load_unavailable">システムのユーザー一覧を取得できません。Shizuku が実行され、認証されていることを確認してください。</string>
     <string name="install_user_default_name">ユーザー %d</string>
     <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="install_user_all_users">すべてのユーザー</string>
+    <string name="install_user_all_users_desc">この端末のすべてのユーザーにインストール</string>
     <string name="target_install_user_changed">対象ユーザー：%s</string>
     <string name="enabled">有効</string>
     <string name="disabled">無効</string>
@@ -636,7 +638,7 @@
 
     <string name="previous_step">前へ</string>
     <string name="next_step">次へ</string>
-    <string name="select_privilege_mode">認証方式を選択</string>
+    <string name="select_privilege_mode">認証</string>
     <string name="arrow_down">下矢印</string>
 
     <!-- Easter egg -->

@@ -347,9 +347,11 @@ object InstallFlagOptions {
         return flags
     }
 
-    /** pm 命令的 --user 参数：指定用户优先，其次「为所有用户安装」，默认 0。 */
+    /** pm 命令的 --user 参数：指定用户优先（「所有用户」映射为 all），其次「为所有用户安装」，默认 0。 */
     fun userArgument(context: Context): String {
-        InstallUserOptions.customTargetUserId(context)?.let { return "--user $it" }
+        InstallUserOptions.customTargetUserId(context)?.let { userId ->
+            return if (InstallUserOptions.isAllUsers(userId)) "--user all" else "--user $userId"
+        }
         return if (Flag.AllUsers in enabledFlags(context)) "--user all" else "--user 0"
     }
 

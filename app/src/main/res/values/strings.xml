@@ -154,6 +154,8 @@
     <string name="install_user_load_unavailable">Unable to load system users. Make sure Shizuku is running and authorized.</string>
     <string name="install_user_default_name">User %d</string>
     <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="install_user_all_users">All users</string>
+    <string name="install_user_all_users_desc">Install to every user on this device</string>
     <string name="target_install_user_changed">Target user: %s</string>
     <string name="advanced_install_flags">Advanced install flags</string>
     <string name="advanced_install_flags_hint">Extra PackageManager flags applied to Shizuku/Dhizuku sessions and pm fallback commands. Only flags supported by the current system are shown; some flags may cause the install to fail.</string>
@@ -688,7 +690,7 @@
 
     <string name="previous_step">Previous</string>
     <string name="next_step">Next</string>
-    <string name="select_privilege_mode">Select Authorization</string>
+    <string name="select_privilege_mode">Authorization</string>
     <string name="arrow_down">Down Arrow</string>
 
     <!-- Easter egg -->

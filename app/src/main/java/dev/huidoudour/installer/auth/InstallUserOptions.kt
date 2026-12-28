@@ -11,6 +11,9 @@ import rikka.shizuku.Shizuku
  * 仅 Shizuku 的 shell 会话后端支持跨用户安装：安装会话经 ShizukuBinderWrapper 以
  * shell 身份创建，可为目标 userId 建立会话；非 ADB 后端（应用自建会话）受系统跨用户
  * 权限限制只能安装到应用所在用户，Dhizuku 后端同样不支持指定用户。
+ *
+ * 目标用户除具体 userId 外还支持「所有用户」（[ALL_USERS_ID]）：会话宿主仍为当前用户，
+ * 安装时会声明 INSTALL_ALL_USERS 或使用 `--user all`。
  */
 object InstallUserOptions {
 
@@ -19,8 +22,14 @@ object InstallUserOptions {
     private const val KEY_TARGET_USER_ID = "target_install_user_id"
     private const val KEY_TARGET_USER_NAME = "target_install_user_name"
 
+    /** 「所有用户」伪目标 userId（真实用户 id 均非负），安装时映射为 INSTALL_ALL_USERS / `--user all`。 */
+    const val ALL_USERS_ID = -1
+
     /** 系统用户（`pm list users` 解析结果） */
     data class SystemUser(val id: Int, val name: String)
+
+    /** 判断目标 userId 是否为「所有用户」。 */
+    fun isAllUsers(userId: Int): Boolean = userId == ALL_USERS_ID
 
     /** 当前本应用运行所在的用户 id（多用户 / 工作资料下应用自身也可能不在用户 0） */
     fun currentUserId(): Int = Process.myUid() / 100000
@@ -48,7 +57,7 @@ object InstallUserOptions {
     }
 
     /**
-     * 启用「指定用户安装」时返回目标 userId，未启用返回 null。
+     * 启用「指定用户安装」时返回目标 userId（可能为 [ALL_USERS_ID]），未启用返回 null。
      * 各安装后端在返回 null 时保持原有的默认用户行为。
      */
     fun customTargetUserId(context: Context): Int? =

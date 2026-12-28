@@ -67,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.huidoudour.installer.auth.InstallUserOptions
 import dev.huidoudour.installer.auth.PrivilegeHelper
 import dev.huidoudour.installer.ui.dialogs.InstallerRequesterPackageDialog
 import dev.huidoudour.installer.ui.dialogs.InstallUserDialog
@@ -109,11 +110,14 @@ fun InstallerScreen(
     val targetInstallUserId by viewModel.targetInstallUserId.collectAsState()
     val targetInstallUserName by viewModel.targetInstallUserName.collectAsState()
 
-    // 目标用户展示文本：已知名称时显示「名称 (ID: x)」，未知时回退「用户 x」
-    val targetInstallUserLabel = if (targetInstallUserName.isBlank()) {
-        stringResource(R.string.install_user_default_name, targetInstallUserId)
-    } else {
-        stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
+    // 目标用户展示文本：所有用户 / 已知名称显示「名称 (ID: x)」/ 未知回退「用户 x」
+    val targetInstallUserLabel = when {
+        InstallUserOptions.isAllUsers(targetInstallUserId) ->
+            stringResource(R.string.install_user_all_users)
+        targetInstallUserName.isBlank() ->
+            stringResource(R.string.install_user_default_name, targetInstallUserId)
+        else ->
+            stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
     }
 
     // 从后台返回时自动刷新权限状态（处理 Dhizuku 手动授权/撤权场景）
@@ -324,10 +328,13 @@ fun InstallerScreen(
             onConfirmed = { userId, userName ->
                 viewModel.setTargetInstallUser(userId, userName)
                 showInstallUserDialog = false
-                val label = if (userName.isBlank()) {
-                    context.getString(R.string.install_user_default_name, userId)
-                } else {
-                    context.getString(R.string.install_user_entry_format, userName, userId)
+                val label = when {
+                    InstallUserOptions.isAllUsers(userId) ->
+                        context.getString(R.string.install_user_all_users)
+                    userName.isBlank() ->
+                        context.getString(R.string.install_user_default_name, userId)
+                    else ->
+                        context.getString(R.string.install_user_entry_format, userName, userId)
                 }
                 Toast.makeText(
                     context,

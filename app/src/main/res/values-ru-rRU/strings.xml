@@ -154,6 +154,8 @@
     <string name="install_user_load_unavailable">Не удалось загрузить пользователей системы. Убедитесь, что Shizuku запущен и авторизован.</string>
     <string name="install_user_default_name">Пользователь %d</string>
     <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="install_user_all_users">Все пользователи</string>
+    <string name="install_user_all_users_desc">Установить для всех пользователей этого устройства</string>
     <string name="target_install_user_changed">Целевой пользователь: %s</string>
     <string name="enabled">Включено</string>
     <string name="disabled">Отключено</string>
@@ -636,7 +638,7 @@
 
     <string name="previous_step">Предыдущий</string>
     <string name="next_step">Следующий</string>
-    <string name="select_privilege_mode">Выбрать авторизацию</string>
+    <string name="select_privilege_mode">Авторизация</string>
     <string name="arrow_down">Стрелка вниз</string>
 
     <!-- Easter egg -->
