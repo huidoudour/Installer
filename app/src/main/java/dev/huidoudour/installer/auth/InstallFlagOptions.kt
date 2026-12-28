@@ -347,9 +347,11 @@ object InstallFlagOptions {
         return flags
     }
 
-    /** pm 命令的 --user 参数：选中「为所有用户安装」时安装到全部用户。 */
-    fun userArgument(context: Context): String =
-        if (Flag.AllUsers in enabledFlags(context)) "--user all" else "--user 0"
+    /** pm 命令的 --user 参数：指定用户优先，其次「为所有用户安装」，默认 0。 */
+    fun userArgument(context: Context): String {
+        InstallUserOptions.customTargetUserId(context)?.let { return "--user $it" }
+        return if (Flag.AllUsers in enabledFlags(context)) "--user all" else "--user 0"
+    }
 
     /**
      * pm install / install-create 可用的附加参数（含前导空格，空串表示无参数）。

@@ -145,6 +145,16 @@
     <string name="auto_grant_permissions_setting_changed">自動授予權限設定：%s</string>
     <string name="allow_test_packages">允許安裝測試包 (-t)</string>
     <string name="allow_test_packages_setting_changed">允許安裝測試包設定：%s</string>
+    <string name="enable_custom_install_user">指定使用者安裝</string>
+    <string name="custom_install_user_setting_changed">指定使用者安裝設定：%s</string>
+    <string name="target_install_user">目標使用者</string>
+    <string name="install_user_select_title">選擇安裝使用者</string>
+    <string name="install_user_current_tag">目前使用者</string>
+    <string name="install_user_loading">正在取得使用者清單…</string>
+    <string name="install_user_load_unavailable">無法取得系統使用者清單，請確認 Shizuku 已執行並授權</string>
+    <string name="install_user_default_name">使用者 %d</string>
+    <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="target_install_user_changed">目標使用者：%s</string>
     <string name="enabled">已啟用</string>
     <string name="disabled">已禁用</string>
     <string name="install_apk">安裝 APK</string>

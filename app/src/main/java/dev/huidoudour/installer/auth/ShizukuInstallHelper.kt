@@ -248,6 +248,13 @@ object ShizukuInstallHelper {
         // 避免吞掉用户自定义的请求者/执行者参数。
         val nonAdbEnabled = PrivilegeHelper.isShizukuNonAdbEnabled(context)
 
+        // 跨用户安装（指定用户≠当前用户，或「为所有用户安装」）需要 shell 权限，
+        // 应用自建会话会被系统拒绝，此时跳过非 ADB 后端改走 shell 会话
+        val customUserId = InstallUserOptions.customTargetUserId(context)
+        val crossUserRequested =
+            (customUserId != null && customUserId != InstallUserOptions.currentUserId()) ||
+                InstallFlagOptions.Flag.AllUsers in InstallFlagOptions.enabledFlags(context)
+
         // 2. 按包名分组：一个容器可能打包多个独立应用，
         // 同一个安装会话只能承载同一个包的 base + splits
         val groups = PackageInfoHelper.groupByPackageName(context, extracted.apks)
@@ -263,9 +270,14 @@ object ShizukuInstallHelper {
         for ((packageName, apks) in groups) {
             groupIndex++
             // 仅首次安装走非 ADB 后端；已安装（含系统预装）的覆盖安装
-            // 保留用户自定义的请求者/执行者参数，继续使用 shell 会话
-            val useNonAdbBackend = nonAdbEnabled &&
-                !PackageInfoHelper.isAppInstalled(context, packageName)
+            // 与跨用户安装保留用户自定义参数 / 目标用户，继续使用 shell 会话
+            val installed = PackageInfoHelper.isAppInstalled(context, packageName)
+            val useNonAdbBackend = nonAdbEnabled && !installed && !crossUserRequested
+            if (nonAdbEnabled && !installed && crossUserRequested) {
+                callback.onProgress(
+                    "Non-ADB backend skipped for $packageName: cross-user install requires the shell session backend"
+                )
+            }
             callback.onProgress(
                 if (useNonAdbBackend) "Using app-owned non-ADB install session (first install)..."
                 else "Using Shizuku Binder approach..."
@@ -497,12 +509,16 @@ object ShizukuInstallHelper {
         callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
 
         // 设置安装标志：覆盖安装 + 用户自定义的高级标志
-        val flags = InstallFlagOptions.buildSessionFlags(
+        var flags = InstallFlagOptions.buildSessionFlags(
             context,
             replaceExisting = true,
             grantPermissions = false,
             allowDowngrade = allowDowngrade
         )
+        // 指定具体用户与「为所有用户安装」互斥：会话绑定目标 userId 后不能再声明 ALL_USERS
+        if (InstallUserOptions.customTargetUserId(context) != null) {
+            flags = flags and InstallFlagOptions.INSTALL_ALL_USERS.inv()
+        }
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
         installFlagsField.setInt(params, flags)
@@ -612,7 +628,9 @@ object ShizukuInstallHelper {
 
         // 获取 installer package name（用于 PackageInstaller 构造函数）
         val installerPackageName = getInstallerPackage(context).ifEmpty { "com.android.shell" }
-        val userId = android.os.Process.myUid() / 100000
+        // 目标用户：启用「指定用户安装」时使用配置的目标 userId，否则使用当前应用所在用户
+        val userId = InstallUserOptions.customTargetUserId(context)
+            ?: android.os.Process.myUid() / 100000
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val ctor = PackageInstaller::class.java.getDeclaredConstructor(

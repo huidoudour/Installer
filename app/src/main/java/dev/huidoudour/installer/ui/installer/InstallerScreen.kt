@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -67,6 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.huidoudour.installer.auth.PrivilegeHelper
 import dev.huidoudour.installer.ui.dialogs.InstallerRequesterPackageDialog
+import dev.huidoudour.installer.ui.dialogs.InstallUserDialog
 import dev.huidoudour.installer.ui.theme.SmallShape
 import dev.huidoudour.installer.util.FilePickerHelper
 import dev.huidoudour.installer.R
@@ -86,6 +89,7 @@ fun InstallerScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     var showPackageDialog by remember { mutableStateOf(false) }
+    var showInstallUserDialog by remember { mutableStateOf(false) }
 
     val privilegeStatus: PrivilegeHelper.PrivilegeStatus by viewModel.privilegeStatus.collectAsState()
     val privilegeMode by viewModel.privilegeMode.collectAsState()
@@ -101,6 +105,16 @@ fun InstallerScreen(
     val enableCustomPackageName by viewModel.enableCustomPackageName.collectAsState()
     val allowTestPackages by viewModel.allowTestPackages.collectAsState()
     val enableCustomRequesterPackage by viewModel.enableCustomRequesterPackage.collectAsState()
+    val enableCustomInstallUser by viewModel.enableCustomInstallUser.collectAsState()
+    val targetInstallUserId by viewModel.targetInstallUserId.collectAsState()
+    val targetInstallUserName by viewModel.targetInstallUserName.collectAsState()
+
+    // 目标用户展示文本：已知名称时显示「名称 (ID: x)」，未知时回退「用户 x」
+    val targetInstallUserLabel = if (targetInstallUserName.isBlank()) {
+        stringResource(R.string.install_user_default_name, targetInstallUserId)
+    } else {
+        stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
+    }
 
     // 从后台返回时自动刷新权限状态（处理 Dhizuku 手动授权/撤权场景）
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -257,7 +271,23 @@ fun InstallerScreen(
                         ),
                         Toast.LENGTH_SHORT
                     ).show()
-                }
+                },
+                // 指定用户安装：仅 Shizuku 普通会话后端支持跨用户安装
+                enableCustomInstallUser = enableCustomInstallUser,
+                onEnableCustomInstallUserChange = { enabled ->
+                    viewModel.setEnableCustomInstallUser(enabled)
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.custom_install_user_setting_changed,
+                            context.getString(if (enabled) R.string.enabled else R.string.disabled)
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                isCustomInstallUserOptionEnabled = privilegeMode != PrivilegeHelper.PrivilegeMode.DHIZUKU,
+                targetInstallUserLabel = targetInstallUserLabel,
+                onSelectTargetInstallUser = { showInstallUserDialog = true }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -281,6 +311,28 @@ fun InstallerScreen(
                 ).show()
             },
             onRequesterConfirmed = { viewModel.setSelectedRequesterPackage(it) }
+        )
+    }
+
+    if (showInstallUserDialog) {
+        InstallUserDialog(
+            context = context,
+            selectedUserId = targetInstallUserId,
+            onDismiss = { showInstallUserDialog = false },
+            onConfirmed = { userId, userName ->
+                viewModel.setTargetInstallUser(userId, userName)
+                showInstallUserDialog = false
+                val label = if (userName.isBlank()) {
+                    context.getString(R.string.install_user_default_name, userId)
+                } else {
+                    context.getString(R.string.install_user_entry_format, userName, userId)
+                }
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.target_install_user_changed, label),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         )
     }
 
@@ -620,7 +672,12 @@ fun InstallOptionsCard(
     isTestPackagesOptionEnabled: Boolean,
     onSwitchPackage: () -> Unit,
     enableCustomRequesterPackage: Boolean = false,
-    onEnableCustomRequesterPackageChange: (Boolean) -> Unit = {}
+    onEnableCustomRequesterPackageChange: (Boolean) -> Unit = {},
+    enableCustomInstallUser: Boolean = false,
+    onEnableCustomInstallUserChange: (Boolean) -> Unit = {},
+    isCustomInstallUserOptionEnabled: Boolean = true,
+    targetInstallUserLabel: String = "",
+    onSelectTargetInstallUser: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -681,6 +738,22 @@ fun InstallOptionsCard(
                     onCheckedChange = onAllowTestPackagesChange,
                     enabled = isTestPackagesOptionEnabled
                 )
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                // 指定用户安装（仅 Shizuku shell 会话后端支持，Dhizuku 禁用）
+                SwitchRow(
+                    title = stringResource(R.string.enable_custom_install_user),
+                    checked = enableCustomInstallUser && isCustomInstallUserOptionEnabled,
+                    onCheckedChange = onEnableCustomInstallUserChange,
+                    enabled = isCustomInstallUserOptionEnabled
+                )
+                if (enableCustomInstallUser && isCustomInstallUserOptionEnabled) {
+                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                    TargetUserRow(
+                        title = stringResource(R.string.target_install_user),
+                        value = targetInstallUserLabel,
+                        onClick = onSelectTargetInstallUser
+                    )
+                }
             }
         }
     }
@@ -736,6 +809,52 @@ private fun SwitchRow(
                 checked = checked,
                 onCheckedChange = { if (enabled) onCheckedChange(it) },
                 enabled = enabled
+            )
+        }
+    }
+}
+
+/**
+ * TargetUserRow - 目标用户选择行：右侧展示当前目标用户，点击打开用户选择对话框
+ */
+@Composable
+private fun TargetUserRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        shape = RoundedCornerShape(0.dp),
+        color = MaterialTheme.colorScheme.surface,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

@@ -145,6 +145,16 @@
     <string name="auto_grant_permissions_setting_changed">Настройка авто-разрешений: %s</string>
     <string name="allow_test_packages">Разрешить тестовые пакеты (-t)</string>
     <string name="allow_test_packages_setting_changed">Настройка тестовых пакетов: %s</string>
+    <string name="enable_custom_install_user">Установка для пользователя</string>
+    <string name="custom_install_user_setting_changed">Настройка пользователя установки: %s</string>
+    <string name="target_install_user">Целевой пользователь</string>
+    <string name="install_user_select_title">Выбор пользователя для установки</string>
+    <string name="install_user_current_tag">Текущий пользователь</string>
+    <string name="install_user_loading">Загрузка списка пользователей…</string>
+    <string name="install_user_load_unavailable">Не удалось загрузить пользователей системы. Убедитесь, что Shizuku запущен и авторизован.</string>
+    <string name="install_user_default_name">Пользователь %d</string>
+    <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="target_install_user_changed">Целевой пользователь: %s</string>
     <string name="enabled">Включено</string>
     <string name="disabled">Отключено</string>
     <string name="install_apk">Установить APK</string>

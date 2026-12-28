@@ -145,6 +145,16 @@
     <string name="auto_grant_permissions_setting_changed">自動権限付与設定：%s</string>
     <string name="allow_test_packages">テストパッケージを許可 (-t)</string>
     <string name="allow_test_packages_setting_changed">テストパッケージ許可設定：%s</string>
+    <string name="enable_custom_install_user">ユーザーを指定してインストール</string>
+    <string name="custom_install_user_setting_changed">対象ユーザー設定：%s</string>
+    <string name="target_install_user">対象ユーザー</string>
+    <string name="install_user_select_title">インストール先のユーザーを選択</string>
+    <string name="install_user_current_tag">現在のユーザー</string>
+    <string name="install_user_loading">ユーザー一覧を取得中…</string>
+    <string name="install_user_load_unavailable">システムのユーザー一覧を取得できません。Shizuku が実行され、認証されていることを確認してください。</string>
+    <string name="install_user_default_name">ユーザー %d</string>
+    <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="target_install_user_changed">対象ユーザー：%s</string>
     <string name="enabled">有効</string>
     <string name="disabled">無効</string>
     <string name="install_apk">APKをインストール</string>

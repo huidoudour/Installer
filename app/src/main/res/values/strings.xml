@@ -145,6 +145,16 @@
     <string name="auto_grant_permissions_setting_changed">Auto grant permissions setting: %s</string>
     <string name="allow_test_packages">Allow Test Packages (-t)</string>
     <string name="allow_test_packages_setting_changed">Allow test packages setting: %s</string>
+    <string name="enable_custom_install_user">Install for User</string>
+    <string name="custom_install_user_setting_changed">Install for user setting: %s</string>
+    <string name="target_install_user">Target User</string>
+    <string name="install_user_select_title">Select Install User</string>
+    <string name="install_user_current_tag">Current</string>
+    <string name="install_user_loading">Loading users…</string>
+    <string name="install_user_load_unavailable">Unable to load system users. Make sure Shizuku is running and authorized.</string>
+    <string name="install_user_default_name">User %d</string>
+    <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="target_install_user_changed">Target user: %s</string>
     <string name="advanced_install_flags">Advanced install flags</string>
     <string name="advanced_install_flags_hint">Extra PackageManager flags applied to Shizuku/Dhizuku sessions and pm fallback commands. Only flags supported by the current system are shown; some flags may cause the install to fail.</string>
     <string name="install_flags_reset">Reset all flags</string>

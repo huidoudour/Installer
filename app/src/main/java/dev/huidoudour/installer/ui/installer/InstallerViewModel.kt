@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.auth.Authorizer
 import dev.huidoudour.installer.auth.InstallDispatcher
+import dev.huidoudour.installer.auth.InstallUserOptions
 import dev.huidoudour.installer.auth.PrivilegeHelper
 import dev.huidoudour.installer.auth.SmartAuthorizer
 import dev.huidoudour.installer.install.InstallCacheCleaner
@@ -93,6 +94,16 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
 
     // 首次启动默认请求者为当前应用
     private val _selectedRequesterPackage = MutableStateFlow("io.github.huidoudour.Installer")
+
+    // 指定用户安装（仅 Shizuku 普通会话后端支持跨用户安装，Dhizuku / 非 ADB 后端不适用）
+    private val _enableCustomInstallUser = MutableStateFlow(false)
+    val enableCustomInstallUser: StateFlow<Boolean> = _enableCustomInstallUser.asStateFlow()
+
+    private val _targetInstallUserId = MutableStateFlow(InstallUserOptions.currentUserId())
+    val targetInstallUserId: StateFlow<Int> = _targetInstallUserId.asStateFlow()
+
+    private val _targetInstallUserName = MutableStateFlow("")
+    val targetInstallUserName: StateFlow<String> = _targetInstallUserName.asStateFlow()
 
     private val logManager = LogManager.getInstance()
 
@@ -513,6 +524,11 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         // 首次启动默认请求者为当前应用
         val savedRequesterPackage = prefs.getString("requester_package", "")?.ifEmpty { "io.github.huidoudour.Installer" } ?: "io.github.huidoudour.Installer"
         _selectedRequesterPackage.value = savedRequesterPackage
+
+        // 指定用户安装配置
+        _enableCustomInstallUser.value = InstallUserOptions.isEnabled(context)
+        _targetInstallUserId.value = InstallUserOptions.getTargetUserId(context)
+        _targetInstallUserName.value = InstallUserOptions.getTargetUserName(context)
     }
 
     fun saveSwitchStates() {
@@ -552,5 +568,18 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         _selectedRequesterPackage.value = packageName
         saveSwitchStates()
         logManager.addLog("Requester package selected: $packageName", "Install UI")
+    }
+
+    fun setEnableCustomInstallUser(value: Boolean) {
+        _enableCustomInstallUser.value = value
+        InstallUserOptions.setEnabled(context, value)
+        logManager.addLog("Custom install user ${if (value) "enabled" else "disabled"}", "Install UI")
+    }
+
+    fun setTargetInstallUser(userId: Int, userName: String) {
+        _targetInstallUserId.value = userId
+        _targetInstallUserName.value = userName
+        InstallUserOptions.setTargetUser(context, userId, userName)
+        logManager.addLog("Target install user selected: $userName (id=$userId)", "Install UI")
     }
 }

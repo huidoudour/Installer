@@ -145,6 +145,16 @@
     <string name="auto_grant_permissions_setting_changed">自动授予权限设置：%s</string>
     <string name="allow_test_packages">允许安装测试包 (-t)</string>
     <string name="allow_test_packages_setting_changed">允许安装测试包设置：%s</string>
+    <string name="enable_custom_install_user">指定用户安装</string>
+    <string name="custom_install_user_setting_changed">指定用户安装设置：%s</string>
+    <string name="target_install_user">目标用户</string>
+    <string name="install_user_select_title">选择安装用户</string>
+    <string name="install_user_current_tag">当前用户</string>
+    <string name="install_user_loading">正在获取用户列表…</string>
+    <string name="install_user_load_unavailable">无法获取系统用户列表，请确认 Shizuku 已运行并授权</string>
+    <string name="install_user_default_name">用户 %d</string>
+    <string name="install_user_entry_format">%1$s (ID: %2$d)</string>
+    <string name="target_install_user_changed">目标用户：%s</string>
     <string name="advanced_install_flags">高级安装标志</string>
     <string name="advanced_install_flags_hint">额外的 PackageManager 安装标志，应用于 Shizuku/Dhizuku 安装会话与 pm 回退命令；仅展示当前系统支持的标志，部分标志可能导致安装失败。</string>
     <string name="install_flags_reset">重置全部标志</string>
