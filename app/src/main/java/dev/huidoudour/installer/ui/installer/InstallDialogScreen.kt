@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import dev.huidoudour.icons.R as IconRes
 import dev.huidoudour.installer.R
 import dev.huidoudour.installer.auth.Authorizer
 import dev.huidoudour.installer.auth.InstallDispatcher
+import dev.huidoudour.installer.auth.InstallUserOptions
 import dev.huidoudour.installer.auth.PrivilegeHelper
 import dev.huidoudour.installer.auth.SmartAuthorizer
 import dev.huidoudour.installer.install.InstallCacheCleaner
@@ -81,6 +84,7 @@ import dev.huidoudour.installer.install.InstallFailureHints
 import dev.huidoudour.installer.install.MultiApkZip
 import dev.huidoudour.installer.install.PackageInfoHelper
 import dev.huidoudour.installer.install.XapkInstaller
+import dev.huidoudour.installer.ui.dialogs.InstallUserDialog
 import dev.huidoudour.installer.ui.theme.LocalThemeStateHolder
 import dev.huidoudour.installer.util.LogManager
 import dev.huidoudour.installer.util.SignaturePrefs
@@ -216,6 +220,18 @@ private fun InstallDialogContent(
     val checkSignature = SignaturePrefs.isCheckEnabled(context)
     val showSignatureDetails = SignaturePrefs.isShowDetailsEnabled(context)
     var showSignatureDialog by remember { mutableStateOf(false) }
+
+    // 指定用户安装：复用主安装页的全局配置（app_settings）
+    var enableCustomInstallUser by remember { mutableStateOf(InstallUserOptions.isEnabled(context)) }
+    var targetInstallUserId by remember { mutableStateOf(InstallUserOptions.getTargetUserId(context)) }
+    var targetInstallUserName by remember { mutableStateOf(InstallUserOptions.getTargetUserName(context)) }
+    var showInstallUserDialog by remember { mutableStateOf(false) }
+    // 目标用户展示文本：已知名称时显示「名称 (ID: x)」，未知时回退「用户 x」
+    val targetInstallUserLabel = if (targetInstallUserName.isBlank()) {
+        stringResource(R.string.install_user_default_name, targetInstallUserId)
+    } else {
+        stringResource(R.string.install_user_entry_format, targetInstallUserName, targetInstallUserId)
+    }
 
     // 从 APK 解析信息
     LaunchedEffect(installUri, dexMetadataUris) {
@@ -595,6 +611,36 @@ private fun InstallDialogContent(
                         )
                     }
                     else -> {
+                        // 指定用户安装（仅 Shizuku 普通会话后端支持跨用户安装，Dhizuku 禁用）
+                        val customUserOptionEnabled =
+                            currentPrivilegeMode != PrivilegeHelper.PrivilegeMode.DHIZUKU
+                        InstallUserOptionCard(
+                            enableCustomInstallUser = enableCustomInstallUser,
+                            isOptionEnabled = customUserOptionEnabled,
+                            targetUserLabel = targetInstallUserLabel,
+                            onEnableChange = { enabled ->
+                                enableCustomInstallUser = enabled
+                                InstallUserOptions.setEnabled(context, enabled)
+                                logUiAction(
+                                    "Custom install user ${if (enabled) "enabled" else "disabled"}"
+                                )
+                                Toast.makeText(
+                                    context,
+                                    context.getString(
+                                        R.string.custom_install_user_setting_changed,
+                                        context.getString(
+                                            if (enabled) R.string.enabled else R.string.disabled
+                                        )
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onSelectTargetUser = {
+                                logUiAction("Install user selector opened")
+                                showInstallUserDialog = true
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         // 安装确认按钮
                         InstallButtons(
                             state = state,
@@ -650,6 +696,35 @@ private fun InstallDialogContent(
                 }
             )
         }
+    }
+
+    // 安装用户选择对话框
+    if (showInstallUserDialog) {
+        InstallUserDialog(
+            context = context,
+            selectedUserId = targetInstallUserId,
+            onDismiss = {
+                logUiAction("Install user selector dismissed")
+                showInstallUserDialog = false
+            },
+            onConfirmed = { userId, userName ->
+                targetInstallUserId = userId
+                targetInstallUserName = userName
+                InstallUserOptions.setTargetUser(context, userId, userName)
+                showInstallUserDialog = false
+                val label = if (userName.isBlank()) {
+                    context.getString(R.string.install_user_default_name, userId)
+                } else {
+                    context.getString(R.string.install_user_entry_format, userName, userId)
+                }
+                logUiAction("Target install user selected: $userName (id=$userId)")
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.target_install_user_changed, label),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
     }
 }
 
@@ -1064,6 +1139,96 @@ fun InstallFailureCard(
                             .fillMaxWidth()
                             .padding(top = 2.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 独立安装对话框内的「指定用户安装」选项区：开关行 + 目标用户选择行。
+ * 与主安装页共用全局配置，仅 Shizuku 普通会话后端支持跨用户安装。
+ */
+@Composable
+private fun InstallUserOptionCard(
+    enableCustomInstallUser: Boolean,
+    isOptionEnabled: Boolean,
+    targetUserLabel: String,
+    onEnableChange: (Boolean) -> Unit,
+    onSelectTargetUser: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(0.dp),
+                color = MaterialTheme.colorScheme.surface,
+                onClick = { if (isOptionEnabled) onEnableChange(!enableCustomInstallUser) }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.enable_custom_install_user),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                        color = if (isOptionEnabled) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = enableCustomInstallUser && isOptionEnabled,
+                        onCheckedChange = { if (isOptionEnabled) onEnableChange(it) },
+                        enabled = isOptionEnabled
+                    )
+                }
+            }
+            if (enableCustomInstallUser && isOptionEnabled) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(0.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    onClick = onSelectTargetUser
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.target_install_user),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = targetUserLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

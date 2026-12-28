@@ -526,9 +526,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         _selectedRequesterPackage.value = savedRequesterPackage
 
         // 指定用户安装配置
-        _enableCustomInstallUser.value = InstallUserOptions.isEnabled(context)
-        _targetInstallUserId.value = InstallUserOptions.getTargetUserId(context)
-        _targetInstallUserName.value = InstallUserOptions.getTargetUserName(context)
+        refreshCustomInstallUser()
     }
 
     fun saveSwitchStates() {
@@ -581,5 +579,12 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         _targetInstallUserName.value = userName
         InstallUserOptions.setTargetUser(context, userId, userName)
         logManager.addLog("Target install user selected: $userName (id=$userId)", "Install UI")
+    }
+
+    /** 重新读取「指定用户安装」全局配置（独立安装对话框可能修改了同一份配置） */
+    fun refreshCustomInstallUser() {
+        _enableCustomInstallUser.value = InstallUserOptions.isEnabled(context)
+        _targetInstallUserId.value = InstallUserOptions.getTargetUserId(context)
+        _targetInstallUserName.value = InstallUserOptions.getTargetUserName(context)
     }
 }

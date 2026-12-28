@@ -122,6 +122,8 @@ fun InstallerScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshPrivilegeStatus()
+                // 独立安装对话框可能修改了「指定用户安装」全局配置，返回时同步
+                viewModel.refreshCustomInstallUser()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
