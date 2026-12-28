@@ -7,6 +7,7 @@ updates:
       interval: daily
       time: "03:00"  # UTC 03:00 = 北京时间 11:00
     labels: [ github_actions ]
+    open-pull-requests-limit: 0  # 设为 0 禁用更新
 
   - package-ecosystem: gradle
     directory: /
@@ -14,6 +15,7 @@ updates:
       interval: daily
       time: "03:00"  # UTC 03:00 = 北京时间 11:00
     labels: [ dependencies ]
+    open-pull-requests-limit: 0  # 设为 0 禁用更新
     registries: "*"
     ignore:
       - dependency-name: "self.*"
