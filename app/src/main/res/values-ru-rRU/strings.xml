@@ -19,7 +19,7 @@
     <string name="reinstall">Переустановить</string>
     <string name="upgrade_app">Обновить приложение</string>
     <string name="cancel">Отмена</string>
-    <string name="privilege">Привилегия</string>
+    <string name="privilege">Параметры</string>
     <string name="back">Назад</string>
     <string name="switched_to_shizuku">Переключено на Shizuku</string>
     <string name="switched_to_dhizuku">Переключено на Dhizuku</string>

@@ -20,9 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -611,36 +613,6 @@ private fun InstallDialogContent(
                         )
                     }
                     else -> {
-                        // 指定用户安装（仅 Shizuku 普通会话后端支持跨用户安装，Dhizuku 禁用）
-                        val customUserOptionEnabled =
-                            currentPrivilegeMode != PrivilegeHelper.PrivilegeMode.DHIZUKU
-                        InstallUserOptionCard(
-                            enableCustomInstallUser = enableCustomInstallUser,
-                            isOptionEnabled = customUserOptionEnabled,
-                            targetUserLabel = targetInstallUserLabel,
-                            onEnableChange = { enabled ->
-                                enableCustomInstallUser = enabled
-                                InstallUserOptions.setEnabled(context, enabled)
-                                logUiAction(
-                                    "Custom install user ${if (enabled) "enabled" else "disabled"}"
-                                )
-                                Toast.makeText(
-                                    context,
-                                    context.getString(
-                                        R.string.custom_install_user_setting_changed,
-                                        context.getString(
-                                            if (enabled) R.string.enabled else R.string.disabled
-                                        )
-                                    ),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            onSelectTargetUser = {
-                                logUiAction("Install user selector opened")
-                                showInstallUserDialog = true
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
                         // 安装确认按钮
                         InstallButtons(
                             state = state,
@@ -671,6 +643,25 @@ private fun InstallDialogContent(
         InstallPrivilegeDialog(
             context = context,
             currentMode = currentPrivilegeMode,
+            enableCustomInstallUser = enableCustomInstallUser,
+            targetUserLabel = targetInstallUserLabel,
+            onEnableChange = { enabled ->
+                enableCustomInstallUser = enabled
+                InstallUserOptions.setEnabled(context, enabled)
+                logUiAction("Custom install user ${if (enabled) "enabled" else "disabled"}")
+                Toast.makeText(
+                    context,
+                    context.getString(
+                        R.string.custom_install_user_setting_changed,
+                        context.getString(if (enabled) R.string.enabled else R.string.disabled)
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onSelectTargetUser = {
+                logUiAction("Install user selector opened")
+                showInstallUserDialog = true
+            },
             onDismiss = {
                 logUiAction("Privilege selector dismissed")
                 showPrivilegeDialog = false
@@ -1146,7 +1137,7 @@ fun InstallFailureCard(
 }
 
 /**
- * 独立安装对话框内的「指定用户安装」选项区：开关行 + 目标用户选择行。
+ * 权限选择对话框内的「指定用户安装」选项区：开关行 + 目标用户选择行。
  * 与主安装页共用全局配置，仅 Shizuku 普通会话后端支持跨用户安装。
  */
 @Composable
@@ -2070,6 +2061,10 @@ private fun mimeTypeSuffix(context: Context, uri: Uri): String? {
 private fun InstallPrivilegeDialog(
     context: Context,
     currentMode: PrivilegeHelper.PrivilegeMode,
+    enableCustomInstallUser: Boolean,
+    targetUserLabel: String,
+    onEnableChange: (Boolean) -> Unit,
+    onSelectTargetUser: () -> Unit,
     onDismiss: () -> Unit,
     onModeSelected: (PrivilegeHelper.PrivilegeMode) -> Unit
 ) {
@@ -2136,6 +2131,7 @@ private fun InstallPrivilegeDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
                         // 标题
@@ -2147,112 +2143,61 @@ private fun InstallPrivilegeDialog(
                             modifier = Modifier.padding(bottom = 16.dp)
                         )
                         
-                        // Shizuku 卡片
-                        Surface(
+                        // Shizuku / Dhizuku 卡片左右并排，节省垂直空间
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            PrivilegeModeCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                selected = selectedMode == PrivilegeHelper.PrivilegeMode.SHIZUKU,
+                                icon = shizukuIcon,
+                                contentDescription = stringResource(R.string.shizuku),
+                                title = stringResource(R.string.shizuku),
+                                statusText = getPrivilegeStatusText(shizukuStatus),
+                                onClick = {
                                     selectedMode = PrivilegeHelper.PrivilegeMode.SHIZUKU
                                     LogManager.getInstance().addLog(
                                         "Privilege mode selected: Shizuku",
                                         "External install UI"
                                     )
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selectedMode == PrivilegeHelper.PrivilegeMode.SHIZUKU)
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = if (selectedMode == PrivilegeHelper.PrivilegeMode.SHIZUKU)
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                            else null
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // 动态显示图标或使用默认图标
-                                Image(
-                                    painter = if (shizukuIcon != null) {
-                                        rememberDrawablePainter(drawable = shizukuIcon!!)
-                                    } else {
-                                        rememberDrawablePainter(drawable = ContextCompat.getDrawable(
-                                            context,
-                                            IconRes.drawable.ic_warning
-                                        ))
-                                    },
-                                    contentDescription = stringResource(R.string.shizuku),
-                                    modifier = Modifier.size(40.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.shizuku),
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                    Text(
-                                        text = getPrivilegeStatusText(shizukuStatus),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Dhizuku 卡片
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
+                            )
+                            PrivilegeModeCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                selected = selectedMode == PrivilegeHelper.PrivilegeMode.DHIZUKU,
+                                icon = dhizukuIcon,
+                                contentDescription = stringResource(R.string.dhizuku),
+                                title = stringResource(R.string.dhizuku),
+                                statusText = getPrivilegeStatusText(dhizukuStatus),
+                                onClick = {
                                     selectedMode = PrivilegeHelper.PrivilegeMode.DHIZUKU
                                     LogManager.getInstance().addLog(
                                         "Privilege mode selected: Dhizuku",
                                         "External install UI"
                                     )
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selectedMode == PrivilegeHelper.PrivilegeMode.DHIZUKU)
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = if (selectedMode == PrivilegeHelper.PrivilegeMode.DHIZUKU)
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                            else null
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // 动态显示图标或使用默认图标
-                                Image(
-                                    painter = if (dhizukuIcon != null) {
-                                        rememberDrawablePainter(drawable = dhizukuIcon!!)
-                                    } else {
-                                        rememberDrawablePainter(drawable = ContextCompat.getDrawable(
-                                            context,
-                                            IconRes.drawable.ic_warning
-                                        ))
-                                    },
-                                    contentDescription = stringResource(R.string.dhizuku),
-                                    modifier = Modifier.size(40.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.dhizuku),
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                    Text(
-                                        text = getPrivilegeStatusText(dhizukuStatus),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
-                            }
+                            )
                         }
-                        
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 指定用户安装：仅 Shizuku 普通会话后端支持跨用户安装，
+                        // 选中 Dhizuku 时禁用（与主安装页规则一致）
+                        InstallUserOptionCard(
+                            enableCustomInstallUser = enableCustomInstallUser,
+                            isOptionEnabled = selectedMode != PrivilegeHelper.PrivilegeMode.DHIZUKU,
+                            targetUserLabel = targetUserLabel,
+                            onEnableChange = onEnableChange,
+                            onSelectTargetUser = onSelectTargetUser
+                        )
+
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // 按钮行
@@ -2294,6 +2239,70 @@ private fun InstallPrivilegeDialog(
         confirmButton = {},
         dismissButton = {}
     )
+}
+
+/**
+ * 权限模式卡片（Shizuku / Dhizuku）：图标、名称与状态垂直居中排列，
+ * 供权限选择对话框内左右并排展示。
+ */
+@Composable
+private fun PrivilegeModeCard(
+    selected: Boolean,
+    icon: Drawable?,
+    contentDescription: String,
+    title: String,
+    statusText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (selected)
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        else null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // 动态显示图标或使用默认图标
+            Image(
+                painter = rememberDrawablePainter(
+                    drawable = icon ?: ContextCompat.getDrawable(
+                        context,
+                        IconRes.drawable.ic_warning
+                    )
+                ),
+                contentDescription = contentDescription,
+                modifier = Modifier.size(36.dp),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable

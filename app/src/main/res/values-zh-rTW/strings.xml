@@ -19,7 +19,7 @@
     <string name="reinstall">重裝</string>
     <string name="upgrade_app">升級應用</string>
     <string name="cancel">取消</string>
-    <string name="privilege">權限</string>
+    <string name="privilege">參數</string>
     <string name="back">返回</string>
     <string name="switched_to_shizuku">已切換到 Shizuku</string>
     <string name="switched_to_dhizuku">已切換到 Dhizuku</string>
