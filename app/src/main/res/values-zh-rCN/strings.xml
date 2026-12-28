@@ -809,6 +809,7 @@
     <string name="dhizuku_not_initialized">Dhizuku 未初始化</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku API 无法连接克隆版服务（%s），请确认克隆版保留了原始 Service/Provider authority</string>
     <string name="install_requires_user_action">安装需要用户操作：%s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">资料所有者模式无法静默安装，需要用户确认；静默安装请使用设备所有者或 Shizuku</string>
     <string name="install_failed_status">安装失败（状态=%1$d）：%2$s</string>
     <string name="session_create_failed">创建安装会话失败：%s</string>
     <string name="install_write_failed">写入失败：%s</string>

@@ -754,6 +754,7 @@
     <string name="dhizuku_not_initialized">Dhizuku не инициализирован</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku API не может подключиться к службе клонированной версии (%s). Убедитесь, что клон сохранил исходные authority Service/Provider.</string>
     <string name="install_requires_user_action">Для установки требуется действие пользователя: %s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">Владелец профиля не может выполнить тихую установку без подтверждения пользователя; для тихой установки используйте владельца устройства или Shizuku</string>
     <string name="install_failed_status">Ошибка установки (статус=%1$d): %2$s</string>
     <string name="session_create_failed">Не удалось создать сессию: %s</string>
     <string name="install_write_failed">Не удалось записать данные: %s</string>

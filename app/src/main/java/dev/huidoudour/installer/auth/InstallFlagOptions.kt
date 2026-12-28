@@ -347,6 +347,22 @@ object InstallFlagOptions {
         return flags
     }
 
+    /**
+     * Dhizuku 会话专用的 installFlags：在通用标志基础上强制移除自动授予运行时权限。
+     *
+     * Dhizuku 以设备/资料所有者应用的身份调用 PackageInstaller，不具备 shell / system
+     * 才持有的 INSTALL_GRANT_RUNTIME_PERMISSIONS 权限，携带
+     * INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS 会让 createSession 直接抛出 SecurityException；
+     * 即使用户在实验功能中手动启用了该标志也必须剔除。
+     */
+    fun buildDhizukuSessionFlags(
+        context: Context,
+        replaceExisting: Boolean,
+        allowDowngrade: Boolean,
+    ): Int = buildSessionFlags(
+        context, replaceExisting, grantPermissions = false, allowDowngrade
+    ) and INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS.inv()
+
     /** pm 命令的 --user 参数：指定用户优先（「所有用户」映射为 all），其次「为所有用户安装」，默认 0。 */
     fun userArgument(context: Context): String {
         InstallUserOptions.customTargetUserId(context)?.let { userId ->
@@ -364,15 +380,40 @@ object InstallFlagOptions {
         replaceExisting: Boolean,
         grantPermissions: Boolean,
         allowDowngrade: Boolean,
+    ): String = buildShellFlags(
+        context, replaceExisting, grantPermissions, allowDowngrade, includeGrantAll = true
+    )
+
+    /**
+     * Dhizuku 的 pm 命令附加参数：与 [buildDhizukuSessionFlags] 同理，
+     * 不输出 -g（自动授予运行时权限需要 shell / system 权限，Dhizuku 不具备）。
+     */
+    fun dhizukuShellFlags(
+        context: Context,
+        replaceExisting: Boolean,
+        allowDowngrade: Boolean,
+    ): String = buildShellFlags(
+        context, replaceExisting, grantPermissions = false, allowDowngrade, includeGrantAll = false
+    )
+
+    private fun buildShellFlags(
+        context: Context,
+        replaceExisting: Boolean,
+        grantPermissions: Boolean,
+        allowDowngrade: Boolean,
+        includeGrantAll: Boolean,
     ): String {
         val enabled = enabledFlags(context)
         val args = mutableListOf<String>()
         if (replaceExisting) args += "-r"
         if (allowDowngrade || Flag.AllowDowngrade in enabled) args += "-d"
-        if (grantPermissions || Flag.GrantAllRequestedPermissions in enabled) args += "-g"
+        if (includeGrantAll && (grantPermissions || Flag.GrantAllRequestedPermissions in enabled)) {
+            args += "-g"
+        }
         if (isAllowTestPackagesEnabled(context)) args += "-t"
         // AllUsers 通过 --user 参数处理，这里跳过；仅追加该标志自带的命令行选项
         supportedFlags.forEach { flag ->
+            if (!includeGrantAll && flag == Flag.GrantAllRequestedPermissions) return@forEach
             val option = flag.shellOption ?: return@forEach
             if (flag in enabled && option !in args) args += option
         }

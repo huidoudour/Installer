@@ -754,6 +754,7 @@
     <string name="dhizuku_not_initialized">Dhizuku 未初始化</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku API 無法連接複製版服務（%s），請確認複製版保留了原始 Service/Provider authority</string>
     <string name="install_requires_user_action">安裝需要使用者操作：%s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">資料所有者模式無法靜默安裝，需要使用者確認；靜默安裝請使用裝置所有者或 Shizuku</string>
     <string name="install_failed_status">安裝失敗（狀態=%1$d）：%2$s</string>
     <string name="session_create_failed">建立安裝工作階段失敗：%s</string>
     <string name="install_write_failed">寫入失敗：%s</string>

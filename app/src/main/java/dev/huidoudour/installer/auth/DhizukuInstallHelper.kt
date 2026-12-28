@@ -90,6 +90,14 @@ object DhizukuInstallHelper {
                     }
                 }
 
+                // Dhizuku 不具备 shell / system 的 INSTALL_GRANT_RUNTIME_PERMISSIONS 权限，
+                // 自动授予运行时权限会被跳过，避免 createSession 直接抛 SecurityException
+                if (grantPermissions) {
+                    callback.onProgress(
+                        "Dhizuku cannot grant runtime permissions automatically; continuing without grant-all"
+                    )
+                }
+
                 // 同目录存在同名 dex 元数据（.dm）时一并带上，与 Shizuku 单 APK 路径一致
                 val dexMetadata = apkFile.absoluteFile.parentFile
                     ?.let { File(it, apkFile.nameWithoutExtension + ".dm") }
@@ -98,7 +106,7 @@ object DhizukuInstallHelper {
                 // 主方案：通过 IBinder 包装直接使用 PackageInstaller.Session API
                 try {
                     installViaPackageInstaller(
-                        context, apkFile, dexMetadata, replaceExisting, grantPermissions, allowDowngrade, callback
+                        context, apkFile, dexMetadata, replaceExisting, allowDowngrade, callback
                     )
                 } catch (dmError: Exception) {
                     // 元数据与 APK / ABI / DEX 校验值不兼容时退回不带元数据的会话
@@ -107,7 +115,7 @@ object DhizukuInstallHelper {
                         "Install with dex metadata failed: ${dmError.message}; retrying without it"
                     )
                     installViaPackageInstaller(
-                        context, apkFile, null, replaceExisting, grantPermissions, allowDowngrade, callback
+                        context, apkFile, null, replaceExisting, allowDowngrade, callback
                     )
                 }
             } catch (binderError: Exception) {
@@ -116,7 +124,7 @@ object DhizukuInstallHelper {
                     "Binder approach failed, falling back to shell: ${binderError.message}")
                 try {
                     installViaShell(
-                        context, apkFile, replaceExisting, grantPermissions, allowDowngrade, callback
+                        context, apkFile, replaceExisting, allowDowngrade, callback
                     )
                 } catch (shellError: Exception) {
                     callback.onError(context.getString(R.string.install_exception, shellError.message))
@@ -139,7 +147,6 @@ object DhizukuInstallHelper {
         apkFile: File,
         dexMetadata: File?,
         replaceExisting: Boolean,
-        grantPermissions: Boolean,
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
@@ -186,8 +193,9 @@ object DhizukuInstallHelper {
         )
 
         // 设置安装标志：本次安装需求 + 用户自定义的高级标志
-        val flags = InstallFlagOptions.buildSessionFlags(
-            context, replaceExisting, grantPermissions, allowDowngrade
+        // Dhizuku 不具备 INSTALL_GRANT_RUNTIME_PERMISSIONS 权限，须剔除自动授权标志
+        val flags = InstallFlagOptions.buildDhizukuSessionFlags(
+            context, replaceExisting, allowDowngrade
         )
 
         // 通过反射设置 installFlags（隐藏字段）
@@ -258,28 +266,14 @@ object DhizukuInstallHelper {
         if (status == PackageInstaller.STATUS_SUCCESS) {
             callback.onSuccess(context.getString(R.string.install_success))
         } else if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            // 需要用户确认（如安装未知来源应用），启动确认界面
-            @Suppress("DEPRECATION")
-            val confirmIntent = resultIntent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
-            if (confirmIntent != null) {
-                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(confirmIntent)
-                // 重新等待结果
-                val retryIntent = receiver.getResult()
-                val retryStatus = retryIntent.getIntExtra(
-                    PackageInstaller.EXTRA_STATUS,
-                    PackageInstaller.STATUS_FAILURE
+            // 普通资料所有者（非设备所有者）无权静默批准安装会话，系统必然要求用户确认；
+            // 按需求不拉起确认界面或其他安装器，直接视为安装失败。
+            callback.onError(
+                context.getString(
+                    R.string.install_failed,
+                    context.getString(R.string.dhizuku_profile_owner_requires_confirmation)
                 )
-                if (retryStatus == PackageInstaller.STATUS_SUCCESS) {
-                    callback.onSuccess(context.getString(R.string.install_success))
-                } else {
-                    val msg = retryIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    callback.onError(context.getString(R.string.install_failed, msg))
-                }
-            } else {
-                val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                callback.onError(context.getString(R.string.install_requires_user_action, msg))
-            }
+            )
         } else {
             val msg = resultIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
             callback.onError(context.getString(R.string.install_failed_status, status, msg))
@@ -376,7 +370,6 @@ object DhizukuInstallHelper {
         context: Context,
         apkFile: File,
         replaceExisting: Boolean,
-        grantPermissions: Boolean,
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
@@ -387,7 +380,7 @@ object DhizukuInstallHelper {
         // 方案 2a：单命令 pm install（最可靠，无 pipe 问题）
         try {
             callback.onProgress("Trying single-command install via shell...")
-            installWithSingleCommand(context, apkFile, replaceExisting, grantPermissions, allowDowngrade)
+            installWithSingleCommand(context, apkFile, replaceExisting, allowDowngrade)
             callback.onSuccess(context.getString(R.string.install_success))
             return
         } catch (e: Exception) {
@@ -404,8 +397,8 @@ object DhizukuInstallHelper {
         createCmd.append(" -S $apkSize")
         createCmd.append(" ").append(InstallFlagOptions.userArgument(context))
         createCmd.append(
-            InstallFlagOptions.shellFlags(
-                context, replaceExisting, grantPermissions, allowDowngrade
+            InstallFlagOptions.dhizukuShellFlags(
+                context, replaceExisting, allowDowngrade
             )
         )
         createCmd.append(" -i ${PrivilegeHelper.getActiveDhizukuPackage(context) ?: PrivilegeHelper.DHIZUKU_PACKAGE}")
@@ -472,14 +465,13 @@ object DhizukuInstallHelper {
         context: Context,
         apkFile: File,
         replaceExisting: Boolean,
-        grantPermissions: Boolean,
         allowDowngrade: Boolean
     ) {
         fun buildInstallCmd(path: String): String {
             val cmd = StringBuilder("pm install")
             cmd.append(
-                InstallFlagOptions.shellFlags(
-                    context, replaceExisting, grantPermissions, allowDowngrade
+                InstallFlagOptions.dhizukuShellFlags(
+                    context, replaceExisting, allowDowngrade
                 )
             )
             cmd.append(" -i ${PrivilegeHelper.getActiveDhizukuPackage(context) ?: PrivilegeHelper.DHIZUKU_PACKAGE}")
@@ -558,6 +550,14 @@ object DhizukuInstallHelper {
                     throw Exception(context.getString(R.string.dhizuku_not_initialized))
                 }
 
+                // Dhizuku 不具备 shell / system 的 INSTALL_GRANT_RUNTIME_PERMISSIONS 权限，
+                // 自动授予运行时权限会被跳过，避免 createSession 直接抛 SecurityException
+                if (grantPermissions) {
+                    callback.onProgress(
+                        "Dhizuku cannot grant runtime permissions automatically; continuing without grant-all"
+                    )
+                }
+
                 // 1. 获取 PackageInstaller
                 val packageBinder = ServiceManager.getService("package")
                 val wrappedBinder = Dhizuku.binderWrapper(packageBinder)
@@ -603,7 +603,7 @@ object DhizukuInstallHelper {
                             installPackageGroup(
                                 context, packageInstaller, installerPackageName,
                                 apks, dexMetadata, groupIndex, groups.size,
-                                replaceExisting, grantPermissions, allowDowngrade, callback
+                                replaceExisting, allowDowngrade, callback
                             )
                         } catch (groupError: Exception) {
                             // 元数据与 APK / ABI / DEX 校验值不兼容时退回不带元数据的会话
@@ -614,7 +614,7 @@ object DhizukuInstallHelper {
                             installPackageGroup(
                                 context, packageInstaller, installerPackageName,
                                 apks, null, groupIndex, groups.size,
-                                replaceExisting, grantPermissions, allowDowngrade, callback
+                                replaceExisting, allowDowngrade, callback
                             )
                         }
                     } catch (e: Exception) {
@@ -650,7 +650,6 @@ object DhizukuInstallHelper {
         groupIndex: Int,
         groupCount: Int,
         replaceExisting: Boolean,
-        grantPermissions: Boolean,
         allowDowngrade: Boolean,
         callback: InstallCallback
     ) {
@@ -667,8 +666,9 @@ object DhizukuInstallHelper {
         )
         callback.onProgress("${label}Install mode: ${if (hasBaseApk) "FULL_INSTALL" else "INHERIT_EXISTING"}")
 
-        val flags = InstallFlagOptions.buildSessionFlags(
-            context, replaceExisting, grantPermissions, allowDowngrade
+        // Dhizuku 不具备 INSTALL_GRANT_RUNTIME_PERMISSIONS 权限，须剔除自动授权标志
+        val flags = InstallFlagOptions.buildDhizukuSessionFlags(
+            context, replaceExisting, allowDowngrade
         )
         val installFlagsField = PackageInstaller.SessionParams::class.java.getDeclaredField("installFlags")
         installFlagsField.isAccessible = true
@@ -726,23 +726,20 @@ object DhizukuInstallHelper {
             val receiver = LocalIntentReceiver()
             session.commit(receiver.getIntentSender())
 
-            var resultIntent = receiver.getResult()
-            var status = resultIntent.getIntExtra(
+            val resultIntent = receiver.getResult()
+            val status = resultIntent.getIntExtra(
                 PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
             )
 
-            // 需要用户确认（如安装未知来源应用），启动确认界面后重新等待结果
+            // 普通资料所有者（非设备所有者）无权静默批准安装会话，系统必然要求用户确认；
+            // 按需求不拉起确认界面或其他安装器，直接视为安装失败。
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                @Suppress("DEPRECATION")
-                val confirmIntent = resultIntent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
-                if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(confirmIntent)
-                    resultIntent = receiver.getResult()
-                    status = resultIntent.getIntExtra(
-                        PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
+                throw Exception(
+                    context.getString(
+                        R.string.install_failed,
+                        context.getString(R.string.dhizuku_profile_owner_requires_confirmation)
                     )
-                }
+                )
             }
 
             if (status != PackageInstaller.STATUS_SUCCESS) {

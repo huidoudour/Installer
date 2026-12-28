@@ -57,12 +57,22 @@ object PrivilegeHelper {
     fun getActiveDhizukuPackage(context: Context): String? {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
         if (dpm != null) {
-            if (dpm.isDeviceOwnerApp(DHIZUKU_PACKAGE) || dpm.isProfileOwnerApp(DHIZUKU_PACKAGE)) {
-                Log.d(TAG, "DPM: original is device/profile owner")
+            // 区分设备所有者与资料所有者（Profile Owner）：
+            // 日志中不再笼统地写成 device/profile owner，便于定位安装策略差异
+            if (dpm.isDeviceOwnerApp(DHIZUKU_PACKAGE)) {
+                Log.d(TAG, "DPM: original is device owner")
                 return DHIZUKU_PACKAGE
             }
-            if (dpm.isDeviceOwnerApp(DHIZUKU_PACKAGE_CLONE) || dpm.isProfileOwnerApp(DHIZUKU_PACKAGE_CLONE)) {
-                Log.d(TAG, "DPM: clone is device/profile owner")
+            if (dpm.isProfileOwnerApp(DHIZUKU_PACKAGE)) {
+                Log.d(TAG, "DPM: original is profile owner")
+                return DHIZUKU_PACKAGE
+            }
+            if (dpm.isDeviceOwnerApp(DHIZUKU_PACKAGE_CLONE)) {
+                Log.d(TAG, "DPM: clone is device owner")
+                return DHIZUKU_PACKAGE_CLONE
+            }
+            if (dpm.isProfileOwnerApp(DHIZUKU_PACKAGE_CLONE)) {
+                Log.d(TAG, "DPM: clone is profile owner")
                 return DHIZUKU_PACKAGE_CLONE
             }
             Log.d(TAG, "DPM: neither package detected as device/profile owner")

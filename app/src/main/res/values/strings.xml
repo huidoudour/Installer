@@ -809,6 +809,7 @@
     <string name="dhizuku_not_initialized">Dhizuku not initialized</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku API cannot connect to the cloned service (%s). Make sure the clone keeps the original Service/Provider authority.</string>
     <string name="install_requires_user_action">Install requires user action: %s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">Profile Owner cannot install silently without user confirmation; use Device Owner or Shizuku for silent install</string>
     <string name="install_failed_status">Install failed (status=%1$d): %2$s</string>
     <string name="session_create_failed">Session creation failed: %s</string>
     <string name="install_write_failed">Write failed: %s</string>

@@ -754,6 +754,7 @@
     <string name="dhizuku_not_initialized">Dhizukuが初期化されていません</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku APIがクローン版サービス（%s）に接続できません。クローン版が元のService/Provider authorityを保持しているか確認してください。</string>
     <string name="install_requires_user_action">インストールにはユーザーの操作が必要です: %s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">プロファイル所有者ではユーザーの確認なしにサイレントインストールできません。サイレントインストールにはデバイス所有者または Shizuku を使用してください</string>
     <string name="install_failed_status">インストールに失敗しました（ステータス=%1$d）: %2$s</string>
     <string name="session_create_failed">セッションの作成に失敗しました: %s</string>
     <string name="install_write_failed">書き込みに失敗しました: %s</string>

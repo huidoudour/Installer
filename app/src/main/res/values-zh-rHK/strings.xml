@@ -754,6 +754,7 @@
     <string name="dhizuku_not_initialized">Dhizuku 未初始化喵</string>
     <string name="dhizuku_clone_service_unavailable">Dhizuku API 无法连接克隆版服务（%s）喵，请确认克隆版保留了原本的 Service/Provider authority</string>
     <string name="install_requires_user_action">安装需要用户操作喵：%s</string>
+    <string name="dhizuku_profile_owner_requires_confirmation">资料所有者模式唔可以静默安装喵，需要用户确认；想静默安装可以转用设备所有者或者 Shizuku 喵</string>
     <string name="install_failed_status">安装失败（状态=%1$d）喵：%2$s</string>
     <string name="session_create_failed">创建安装会话失败喵：%s</string>
     <string name="install_write_failed">写入失败喵：%s</string>

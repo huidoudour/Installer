@@ -1038,12 +1038,14 @@ fun InstallInfoHeader(state: InstallDialogState) {
 /**
  * 安装失败分析卡片：展示归类后的失败原因、修复建议，以及可展开的原始错误。
  * 原始错误在多种授权方式连续失败时会包含每一次的报错，便于定位真正原因。
+ * 整张卡片默认折叠，仅显示标题行，点击标题展开/收起完整内容。
  */
 @Composable
 fun InstallFailureCard(
     analysis: InstallFailureAnalysis,
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember(analysis) { mutableStateOf(false) }
     var showDetail by remember(analysis) { mutableStateOf(false) }
     val contentColor = MaterialTheme.colorScheme.onSurface
 
@@ -1059,83 +1061,101 @@ fun InstallFailureCard(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.install_failure_analysis_title),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.install_failure_reason_label),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = contentColor
-            )
-            Text(
-                text = analysis.reason,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = contentColor,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.install_failure_suggestions_label),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = contentColor
-            )
-            Text(
-                text = analysis.suggestions,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = contentColor,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-
-            val detail = analysis.technicalDetail
-            if (!detail.isNullOrBlank()) {
-                Row(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.install_failure_analysis_title),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showDetail = !showDetail }
-                        .padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (showDetail) R.string.close
-                            else R.string.install_failure_detail_label
-                        ),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(if (showDetail) 180f else 0f)
-                    )
-                }
-                if (showDetail) {
-                    Text(
-                        text = detail,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        .size(20.dp)
+                        .rotate(if (expanded) 180f else 0f)
+                )
+            }
+
+            if (expanded) {
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.install_failure_reason_label),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor
+                )
+                Text(
+                    text = analysis.reason,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = contentColor,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.install_failure_suggestions_label),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor
+                )
+                Text(
+                    text = analysis.suggestions,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = contentColor,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+
+                val detail = analysis.technicalDetail
+                if (!detail.isNullOrBlank()) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp)
-                    )
+                            .clickable { showDetail = !showDetail }
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (showDetail) R.string.close
+                                else R.string.install_failure_detail_label
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (showDetail) 180f else 0f)
+                        )
+                    }
+                    if (showDetail) {
+                        Text(
+                            text = detail,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                        )
+                    }
                 }
             }
         }
